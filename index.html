@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>浮境 · Photo Portal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#040d17;color:#eefaff;font:15px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas,#gate,#bar{position:fixed;inset:0}canvas{width:100%;height:100%;pointer-events:none}
+video{position:fixed;width:2px;height:2px;opacity:.01}
+#gate{z-index:5;display:grid;place-items:center;overflow:auto;touch-action:pan-y;background:radial-gradient(ellipse at 60% 40%,#13364a88,transparent 70%),#030b14dc}
+main{max-width:600px;padding:24px;width:100%}small{color:#83e4d6;letter-spacing:.25em;font:12px monospace}
+h1{font-size:clamp(28px,6vh,48px);font-weight:500;letter-spacing:.12em;margin:8px 0 12px}
+p{line-height:1.7;color:#c0d6e2;margin:8px 0 14px}button,select{cursor:pointer;background:#102537ed;color:white;border:1px solid #a3dbff44;border-radius:22px;padding:10px 15px;font:inherit}
+button:active{transform:scale(.97)}#go,.on{background:#93f4df;color:#062626;font-weight:650}
+.row,#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#bar{top:auto;bottom:max(6px,env(safe-area-inset-bottom));justify-content:center;font-size:12px;z-index:3;pointer-events:none}
+#bar>*{pointer-events:auto;padding:7px 10px}#err{color:#ffcd91;font-size:13px}
+[hidden]{display:none!important}#reset{position:fixed;top:0;right:0;width:65px;height:60px;opacity:0;z-index:4}
+@media(max-height:420px){main{padding:12px 20px}p{font-size:13px;margin:6px 0}h1{margin:4px 0}}
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<canvas id="bg"></canvas><canvas id="gl"></canvas><canvas id="hud"></canvas>
+<section id="gate"><main>
+<small>PHOTO PORTAL　 /　 VRG PRO　 02</small>
+<h1>浮境</h1>
+<p>橫放手機，把照片對準取景框。右手在框旁捏合 0.4 秒，放開後揮手撥動光點。握拳 1.5 秒收回。</p>
+<div class="row"><button id="go">啟動後鏡頭、陀螺儀與 VR</button><button id="demo">無鏡頭試玩</button>
+<select id="quality" aria-label="取樣密度"><option value="132">省電 132²</option><option value="144" selected>標準 144²</option><option value="160">細緻 160²</option></select></div>
+<p>先坐穩再戴上眼鏡，微微前傾即可。輕點中央擷取或切換工具列，右上角收回。需連網載入套件。</p>
+<div id="err" role="status"></div>
+</main></section>
+<div id="bar" hidden>
+<button id="mode" class="on">快速測試 · 亮度</button><button id="snap">擷取</button>
+<button id="auto" class="on">自動靠近</button><button id="walk">走入</button>
+<button id="center">校正</button><button id="full">全螢幕</button><button id="exit">離開</button>
+</div>
+<button id="reset" aria-label="收回粒子"></button>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), video=$('video'), bg=$('bg').getContext('2d'), hud=$('hud').getContext('2d');
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
+const smooth=x=>(x=clamp(x),x*x*(3-2*x)), now=()=>performance.now()/1000;
+const make=(w,h=w)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const CDN='https://cdn.jsdelivr.net/npm/';
+function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.onload=ok;s.onerror=()=>no(Error('無法下載套件，請檢查網路'));s.src=src;document.head.append(s)})}
+let W,H,E,S,DPR,N,source,renderer,scene,cam,cloud,U,stream,live=false,demo=false;
+let state='scan',start=0,phase=0,ret=0,serial=0,origin=[0,0],last=0,walk=0,goal=0,auto=true;
+let gyro='等待感測',track='載入手勢中',aiText='',ai=false,worker,task=0,depthStart=Infinity;
+let hands=[],pin=-1,fist=-1,previous=0,saved='',holdSide='',hint='',hintUntil=0;
+const note=s=>{hint=s;hintUntil=now()+2};
+const movement=[0,1].map(()=>({x:0,y:0,p:0}));
+const DIST=3,FOV=56,VH=2*DIST*Math.tan(FOV*Math.PI/360);
+function size(){
+ W=innerWidth;H=innerHeight;E=W/2;S=Math.min(E,H)*.63;
+ DPR=Math.min(devicePixelRatio||1,1.65,Math.sqrt(2200000/(W*H)));
+ for(const ctx of [bg,hud]){ctx.canvas.width=Math.round(W*DPR);ctx.canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+ renderer.setPixelRatio(DPR);renderer.setSize(W,H,false);
+ cam.aspect=E/H;cam.updateProjectionMatrix();calibrate();ref=null;
+}
+// 兩眼共享同一個未鏡像的中央裁切，手部與取樣皆沿用這個座標系。
+function crop(){
+ const w=source.videoWidth||source.width,h=source.videoHeight||source.height,k=Math.max(E/w,H/h);
+ return [(w-E/k)/2,(h-H/k)/2,E/k,H/k];
+}
+function paint(){
+ const c=crop();
+ for(let i=0;i<2;i++)bg.drawImage(source,...c,i*E,0,E,H);
+ if(phase>0){bg.fillStyle='rgba(2,9,20,'+phase*(.26+.56*walk)+')';bg.fillRect(0,0,W,H)}
+}
+// 內建日落山景供沒有鏡頭的裝置驗證顏色、邊緣和立體感。
+function landscape(){
+ const c=make(800),g=c.getContext('2d'),grad=g.createLinearGradient(0,0,0,800);
+ ['#092254','#7d65b1','#ffb177','#227985','#031528'].forEach((s,i)=>grad.addColorStop(i/4,s));
+ g.fillStyle=grad;g.fillRect(0,0,800,800);g.fillStyle='#fff7c0';g.beginPath();g.arc(450,345,68,0,7);g.fill();
+ for(let k=0;k<4;k++){g.fillStyle=['#915480','#503473','#18446b','#09233c'][k];g.beginPath();g.moveTo(0,465);
+ for(let x=0;x<=800;x++)g.lineTo(x,330+k*37-125*Math.abs(x-420)/400+29*Math.sin(x*.021+k*2)+11*Math.sin(x*.059+k));
+ g.lineTo(800,465);g.fill()}
+ for(let i=0;i<1200;i++){let y=Math.random()*330;g.fillStyle='rgba(255,222,162,'+Math.random()*.72+')';g.fillRect(450+(Math.random()-.5)*(40+y*.65),465+y,Math.random()*23,1.6)}
+ return c;
+}
+// 著色器中逐點運算，兩眼共享幾何。position.xy 是以中心為原點的照片座標。
+const vertex=`
+attribute vec3 rgb,seed;
+attribute float deep;
+uniform float t,expand,burst,fade,aiMix,span,nearer,px;
+uniform vec2 tip;
+uniform vec3 palm0,palm1;
+varying vec3 tint;
+varying float opacity;
+vec3 repel(vec3 p,vec3 h){
+ vec2 d=p.xy-h.xy;
+ float f=h.z*(1.-smoothstep(.0,.51,length(d)));
+ return vec3(normalize(d+vec2(.0001))*f*.22,-f*.45);
+}
+void main(){
+ vec2 uv=position.xy;
+ float r=length(uv);
+ float edge=smoothstep(.57,1.18,r);
+ float a=seed.x*37.0;
+ float wave=sin(t*1.34+a);
+ vec3 jitter=seed+vec3(.16*sin(t*3.+a),.18*wave,.11*cos(a+t*2.));
+ vec3 ball=vec3(tip,0.)+jitter*.087;
+ float depth=mix(position.z,deep,aiMix)-.5;
+ float angle=uv.x*.74;
+ vec3 field=vec3(sin(angle)/.74,uv.y*.91,(1.-cos(angle))/.74+depth*.54);
+ field+=edge*edge*(seed*.21+vec3(.025*cos(t+a),.053*wave,.029*sin(t+a)));
+ // 走入時增加深度，部分邊緣光點穿過視野，中央保留可辨識的影像。
+ field.z+=nearer*(depth*.30+edge*.62*(seed.z+1.));
+ field*=span;
+ vec3 p=mix(ball,field,expand)+jitter*burst*span*.66;
+ p+=expand*(repel(p,palm0)+repel(p,palm1));
+ vec4 eye=modelViewMatrix*vec4(p,1.);
+ gl_Position=projectionMatrix*eye;
+ float z=max(.15,-eye.z);
+ float twinkle=.87+.13*sin(4.*t+seed.z*46.);
+ gl_PointSize=clamp(px*mix(.42,1.,expand)*3./z*(1.+edge*.28*wave),1.,32.);
+ tint=mix(vec3(.56,.94,1.),rgb+.045,(.34+.66*expand));
+ opacity=fade*mix(.12,.98,expand)*(1.-expand*.97*edge)*mix(twinkle,1.,expand*(1.-edge))*smoothstep(.12,.48,z);
+}`;
+const fragment=`
+varying vec3 tint;
+varying float opacity;
+void main(){
+ float d=length(gl_PointCoord-.5)*2.;
+ if(d>=1.) discard;
+ float core=1.-smoothstep(.18,.60,d);
+ float glow=exp(-4.*d*d);
+ gl_FragColor=vec4(tint*(1.+.24*core),opacity*(.76*core+.29*glow));
+}`;
+function capture(point=[0,0]){
+ if(!live||state!=='scan')return;
+ const [x,y,w,h]=crop(),s=w*S/E,c=make(320),g=c.getContext('2d');
+ g.drawImage(source,x+(w-s)/2,y+(h-s)/2,s,s,0,0,320,320);
+ const b=make(N).getContext('2d');b.drawImage(c,0,0,N,N);
+ const data=b.getImageData(0,0,N,N).data,geo=new THREE.BufferGeometry();
+ let pos=[],rgb=[],seed=[],deep=[];
+ for(let i=0;i<N*N;i++){
+  let u=((i%N+.5)/N-.5)*2,v=1-2*(Math.floor(i/N)+.5)/N;
+  let r=data[4*i]/255,g=data[4*i+1]/255,b=data[4*i+2]/255,l=.2126*r+.7152*g+.0722*b;
+  pos.push(u,v,l);rgb.push(r,g,b);deep.push(l);
+  let a=Math.random()*6.283185,z=Math.random()*2-1,d=Math.cbrt(Math.random()),q=Math.sqrt(1-z*z)*d;
+  seed.push(q*Math.cos(a),q*Math.sin(a),z*d);
+ }
+ for(const [key,arr] of Object.entries({position:pos,rgb,seed,deep}))geo.setAttribute(key,new THREE.Float32BufferAttribute(arr,key==='deep'?1:3));
+ U={};for(let k of 't expand burst fade aiMix span nearer px'.split(' '))U[k]={value:0};
+ U.tip={value:new THREE.Vector2()};U.palm0={value:new THREE.Vector3()};U.palm1={value:new THREE.Vector3()};
+ cloud=new THREE.Points(geo,new THREE.ShaderMaterial({uniforms:U,vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,depthTest:false}));
+ cloud.frustumCulled=false;scene.add(cloud);
+ origin=point;state='ball';start=now();serial++;pin=fist=-1;depthStart=Infinity;ref=null;
+ saved=g.getImageData(0,0,320,320);if(ai){try{estimate()}catch(e){failAI(e)}}
+ $('snap').textContent='收回';calibrate();
+}
+function reset(){
+ if(!cloud||state==='return')return;
+ serial++;state='return';start=now();ret=phase;goal=0;fist=pin=-1;aiText='';
+ for(let k of ['expand','burst','fade','aiMix'])U[k].from=U[k].value;
+}
+function dispose(){
+ scene.remove(cloud);cloud.geometry.dispose();cloud.material.dispose();cloud=U=saved=null;phase=walk=goal=0;state='scan';ref=null;
+ $('snap').textContent='擷取';$('walk').textContent='走入';calibrate();
+}
+
+// 在獨立執行緒載入量化深度模型。只傳像素給本機 Worker。
+async function depthWorker(){
+ let pipe,queue=Promise.resolve();
+ self.onmessage=e=>{queue=queue.then(()=>run(e))};
+ async function run({data:{id,rgba}}){
+  try{
+   const {pipeline,env,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/dist/transformers.min.js');
+   env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1;
+   pipe??=await pipeline('depth-estimation','Xenova/depth-anything-small-hf',{device:'wasm',dtype:'q8'});
+   postMessage({id,status:'AI 計算景深中'});
+   let {depth}=await pipe(new RawImage(rgba,320,320,4).rgb());
+   postMessage({id,bytes:depth.data,w:depth.width,h:depth.height,ch:depth.channels});
+  }catch(e){postMessage({id,error:String(e)})}
+ };
+}
+function failAI(e){
+ console.warn(e);worker?.terminate();worker=null;ai=false;depthStart=Infinity;modeLabel();aiText='AI 無法使用，已切回亮度';
+}
+function estimate(){
+ const id=++task,shot=serial;aiText='載入 AI 景深模型…';
+ if(!worker){
+  let url=URL.createObjectURL(new Blob(['('+depthWorker.toString()+')()'],{type:'text/javascript'}));
+  worker=new Worker(url,{type:'module'});URL.revokeObjectURL(url);
+  worker.onerror=failAI;
+ }
+ worker.onmessage=({data:d})=>{
+  if(d.id!==task||shot!==serial||!ai||!cloud)return;
+  if(d.error)return failAI(d.error);
+  if(d.status){aiText=d.status;return}
+  const attr=cloud.geometry.attributes.deep;
+  for(let i=0;i<N*N;i++){
+   let x=Math.floor((i%N+.5)*d.w/N),y=Math.floor((Math.floor(i/N)+.5)*d.h/N);
+   attr.array[i]=d.bytes[(y*d.w+x)*d.ch]/255;
+  }
+  attr.needsUpdate=true;depthStart=now();aiText='AI 景深完成';
+ };
+ worker.postMessage({id,rgba:saved.data});
+}
+function modeLabel(){$('mode').textContent=ai?'AI 景深 · 切回快速':'快速測試 · 亮度'}
+$('mode').onclick=()=>{
+ ai=!ai;modeLabel();aiText='';depthStart=Infinity;
+ if(ai&&saved&&state!=='return'){try{estimate()}catch(e){failAI(e)}}
+ if(!ai){task++;worker?.terminate();worker=null}
+};
+// 以掌寬正規化，避免遠近改變捏合門檻。後鏡頭未鏡像，需反轉 Hands 的左右手標記。
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function results(r){
+ const t=now();if(t-previous>.32)pin=fist=-1;previous=t;
+ hands=(r.multiHandLandmarks||[]).map((lm,i)=>{
+  const p=lm.map(v=>({x:v.x*E,y:v.y*H}));
+  const width=Math.max(dist(p[5],p[17]),dist(p[0],p[9])*.75,1);
+  const right=r.multiHandedness?.[i]?.label==='Left';
+  const curled=[8,12,16,20].filter(k=>dist(p[k],p[0])<dist(p[k-2],p[0])*1.04).length;
+  return {p,right,width,closed:curled===4,pinch:dist(p[4],p[8])/width<(pin>=0?.36:.28),x:(p[0].x+p[9].x)/2,y:(p[0].y+p[9].y)/2}
+ });
+ let hand=hands.find(h=>h.right&&!h.closed&&h.pinch);
+ if(state==='scan'&&hand){
+  if(pin<0)pin=t;
+  if(t-pin>=.4)capture([(hand.p[8].x-E/2)/H,(H/2-hand.p[8].y)/H]);
+ }else pin=-1;
+ if(state==='open'&&hands.length===1&&hands[0].closed){
+  if(fist<0)fist=t;if(t-fist>=1.5)reset();
+ }else fist=-1;
+}
+const input=make(400);let detector,busy=false,nextHand=0;
+async function setupHands(){
+ const root=CDN+'@mediapipe/hands@0.4.1675469240/';
+ try{
+  await load(root+'hands.js');detector=new Hands({locateFile:f=>root+f});
+  detector.setOptions({maxNumHands:2,modelComplexity:0,selfieMode:false,minDetectionConfidence:.64,minTrackingConfidence:.55});
+  detector.onResults(results);await detector.initialize();track='手勢就緒';
+ }catch(e){console.warn(e);track='手勢不可用 · 請點擷取';detector=null}
+}
+async function detect(t){
+ if(!detector||busy||track!=='手勢就緒'||t<nextHand)return;
+ busy=true;nextHand=t+.065;
+ try{
+  const h=Math.round(input.width*H/E);if(input.height!==h)input.height=h;
+  input.getContext('2d').drawImage(video,...crop(),0,0,input.width,h);
+  await detector.send({image:input});
+ }catch(e){console.warn(e);detector=null;track='手勢中斷 · 請點擷取'}
+ finally{busy=false}
+}
+// 使用四元數的相對旋轉避免 359° 跨到 0° 時跳動，補償手機橫放方向。
+let attitude,zero,yaw=0,pitch=0,dx=0,dy=0;
+function calibrate(){zero=attitude?.clone();yaw=pitch=dx=dy=0}
+function orient(e){
+ if(!window.THREE||e.beta==null||e.gamma==null)return;
+ const rad=Math.PI/180;
+ attitude=new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta*rad,(e.alpha||0)*rad,-e.gamma*rad,'YXZ'))
+ .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2))
+ .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-(screen.orientation?.angle??window.orientation??0)*rad));
+ if(!zero)calibrate();
+ const v=new THREE.Vector3(0,0,-1).applyQuaternion(zero.clone().invert().multiply(attitude));
+ dx=clamp(Math.atan2(v.x,-v.z),-.72,.72);dy=clamp(Math.asin(clamp(v.y,-1,1)),-.55,.55);gyro='轉頭就緒';
+}
+async function sensors(){
+ try{
+  const O=window.DeviceOrientationEvent;
+  if(!O||(O.requestPermission&&await O.requestPermission()!=='granted'))throw Error();
+  addEventListener('deviceorientation',orient);
+ }catch{gyro='轉頭未授權'}
+}
+// 比對低解析度影像的局部紋理。至少三個象限一致向外擴張才判定靠近。
+// 估測值僅控制視覺推進，沒有公尺單位。紋理不足時保持現狀。
+const mini=make(96),mc=mini.getContext('2d',{willReadFrequently:true});
+let ref=null,nextFlow=0;
+function motion(a,b){
+ let groups=[[],[],[],[]];
+ for(let y=14;y<=82;y+=17)for(let x=14;x<=82;x+=17){
+  let u=x-48,v=y-48;if(Math.hypot(u,v)<20)continue;
+  let best=Infinity,m=0,base=0;
+  for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
+   let err=0;
+   for(let l=-3;l<=3;l+=2)for(let k=-3;k<=3;k+=2){
+    let q=(y+l)*96+x+k;err+=Math.abs(a[q]-b[q+j*96+i])
+   }
+   if(!i&&!j)base=err;
+   if(err<best){best=err;m=(i*u+j*v)/(u*u+v*v)}
+  }
+  if(base>120&&best<base*.63&&best<360)groups[(u>0?1:0)+(v>0?2:0)].push(m);
+ }
+ const med=g=>g.sort((x,y)=>x-y)[Math.floor(g.length/2)];
+ const votes=groups.filter(g=>g.length>=2).map(med);
+ for(let sign of [1,-1]){
+  const ok=votes.filter(k=>k*sign>.009);
+  if(ok.length>=3)return med(ok);
+ }
+ return 0;
+}
+function approach(t){
+ if(demo||!auto||state!=='open'||t<nextFlow)return;
+ nextFlow=t+.13;
+ let [x,y,w,h]=crop(),s=Math.min(w,h);
+ mc.drawImage(video,x+(w-s)/2,y+(h-s)/2,s,s,0,0,96,96);
+ const data=mc.getImageData(0,0,96,96).data,b=new Uint8Array(96*96);
+ for(let i=0;i<b.length;i++)b[i]=data[4*i+1];
+ if(ref)goal=clamp(goal+clamp(motion(ref,b)*2.8,-.17,.17));
+ ref=b;
+}
+function setAuto(v){auto=v&&!demo;ref=null;$('auto').classList.toggle('on',auto);$('auto').textContent=auto?'自動靠近':'手動靠近'}
+$('auto').onclick=()=>{setAuto(!auto);if(demo)note('試玩請按「走入」')};
+$('walk').onclick=()=>{if(state!=='open')return note('請先擷取並等候展開');setAuto(false);goal=goal>.5?0:1};
+$('center').onclick=()=>{calibrate();goal=0;ref=null;note('已重新置中')};
+$('snap').onclick=()=>cloud?reset():capture();$('reset').onclick=reset;
+$('exit').onclick=()=>{stream?.getTracks().forEach(t=>t.stop());location.reload()};
+function fullscreen(){
+ try{document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>note('請手動橫放手機'))}catch{}
+}
+$('full').onclick=fullscreen;
+addEventListener('click',e=>{
+ if(!live||e.target!==document.body&&e.target!==document.documentElement)return;
+ if(state==='scan')capture();else $('bar').hidden=!$('bar').hidden;
+});
+
+function animate(t,dt){
+ const age=t-start;
+ if(state==='return'){
+  let f=smooth(age/.78);phase=ret*(1-f);
+  for(let k of ['expand','burst','fade','aiMix'])U[k].value=U[k].from*(1-(k==='fade'?smooth((f-.68)/.32):f));
+  if(f>=1){dispose();return}
+ }else{
+  phase=smooth((age-1)/1.8);
+  state=age<1?'ball':age<2.8?'fly':'open';
+  U.expand.value=phase;U.burst.value=smooth((age-1)/.45)*(1-smooth((age-1.45)/1.35));
+  U.fade.value=smooth(age/.13);U.aiMix.value=smooth((t-depthStart)/.85);
+  let hand=hands.find(h=>h.right);
+  if(state==='ball'&&hand){origin=[(hand.p[8].x-E/2)/H,(H/2-hand.p[8].y)/H]}
+ }
+ const span=VH*Math.min(E/H,1)*.51;
+ U.t.value=t;U.span.value=span;U.px.value=span*2*H/VH*DPR*2.65/N;
+ U.tip.value.set(origin[0]*VH,origin[1]*VH);U.nearer.value=walk;
+ // 把手掌投影回點雲中央平面，個別平滑兩隻手的作用強度。
+ for(let i=0;i<2;i++){
+  const m=movement[i],h=hands[i];
+  let power=0;
+  if(state==='open'&&h&&!h.closed){
+   const z=(DIST-walk*1.67)/DIST;
+   const x=(h.x-E/2)/H*VH*z+yaw*.65*phase,y=(H/2-h.y)/H*VH*z+pitch*.65*phase;
+   m.x=m.p<.02?x:mix(m.x,x,1-Math.exp(-dt*16));m.y=m.p<.02?y:mix(m.y,y,1-Math.exp(-dt*16));
+   power=smooth((h.width/Math.min(E,H)-.065)/.17);
+  }
+  m.p=mix(m.p,power,1-Math.exp(-dt*(power>m.p?11:3.6)));
+  U['palm'+i].value.set(m.x,m.y,m.p);
+ }
+}
+// 平行雙眼與離軸投影。取景面上的光球對準雙眼，不用內八相機。
+function stereo(){
+ renderer.setScissorTest(false);renderer.clear();if(!cloud)return;
+ renderer.setScissorTest(true);
+ for(let i=0;i<2;i++){
+  const eye=(i-.5)*.064,z=DIST-walk*1.67;
+  cam.position.set(eye+yaw*.65*phase,pitch*.65*phase,z);
+  cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]=-eye*cam.projectionMatrix.elements[0]/z;
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  renderer.setViewport(E*i,0,E,H);renderer.setScissor(E*i,0,E,H);renderer.render(scene,cam);
+ }
+}
+function overlay(t){
+ hud.clearRect(0,0,W,H);
+ let msg={scan:track==='手勢就緒'?'右手捏合 0.4 秒':track,ball:'指尖吸附',fly:'粒子展開中',open:'揮手撥動　·　握拳 1.5 秒收回',return:'收回中'}[state];
+ if(pin>=0)msg='捏合擷取中';if(fist>=0)msg='握拳收回中';
+ if(hintUntil>t)msg=hint;if(W<H)msg='請橫放手機';
+ for(let i=0;i<2;i++){
+  hud.save();hud.translate(i*E,0);hud.beginPath();hud.rect(0,0,E,H);hud.clip();
+  hud.strokeStyle='#95ffed';hud.lineWidth=1.6;
+  if(state==='scan'){
+   for(let a of [-1,1])for(let b of [-1,1]){
+    let x=E/2+a*S/2,y=H/2+b*S/2;
+    hud.beginPath();hud.moveTo(x-16*a,y);hud.lineTo(x,y);hud.lineTo(x,y-16*b);hud.stroke()
+   }
+  }
+  for(let h of hands){
+   hud.fillStyle=h.right?'#8fffea':'#ffc592';
+   for(let k of [0,4,8,12,16,20]){
+    let p=h.p[k];hud.beginPath();hud.arc(p.x,p.y,k===8?3:1.7,0,7);hud.fill()
+   }
+   const p=h.p[8];hud.font='11px sans-serif';hud.fillText(h.right?'右':'左',p.x+6,p.y-5);
+   if((pin>=0&&h.right)||fist>=0){
+    hud.beginPath();hud.arc(p.x,p.y,16,-Math.PI/2,6.283*clamp(pin>=0?(t-pin)/.4:(t-fist)/1.5)-Math.PI/2);hud.stroke()
+   }
+  }
+  hud.textAlign='center';hud.font='13px system-ui';
+  const y=H*.085;
+  hud.fillStyle='#031324a8';hud.fillRect(E*.11,y-17,E*.78,42);
+  hud.fillStyle='#edfffa';hud.fillText(msg,E/2,y,E*.75);hud.font='11px system-ui';hud.fillStyle='#89ead9';
+  hud.fillText((aiText||(ai?'AI 待命':'亮度深度'))+' · '+gyro+(state==='open'?' · '+Math.round(walk*100)+'%':''),E/2,y+17,E*.75);
+  hud.restore()
+ }
+}
+function frame(){
+ if(!live)return;
+ let t=now(),dt=clamp(t-last,0,.09);last=t;
+ if(t-previous>.32){hands=[];pin=fist=-1}
+ if(!demo)detect(t);approach(t);
+ let f=1-Math.exp(-dt*7);
+ yaw=mix(yaw,dx,f);pitch=mix(pitch,dy,f);
+ walk=mix(walk,goal,1-Math.exp(-dt*3.3));
+ $('walk').textContent=goal>.5?'退出':'走入';
+ if(cloud)animate(t,dt);
+ paint();stereo();overlay(t);requestAnimationFrame(frame);
+}
+async function boot(test){
+ $('go').disabled=$('demo').disabled=true;$('err').textContent='啟動中…';
+ try{
+  demo=test;N=+$('quality').value;
+  if(!test){
+   if(!navigator.mediaDevices?.getUserMedia)throw Error('請用 HTTPS 網址開啟並允許相機');
+   sensors();fullscreen();
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+   video.srcObject=stream;await video.play();source=video;
+  }else{source=landscape();track='點中央或按「擷取」';gyro='試玩';setAuto(false)}
+  await ready;
+  if(!window.THREE)throw Error('Three.js 載入失敗，請連網後重新整理');
+  renderer=new THREE.WebGLRenderer({canvas:$('gl'),alpha:true,antialias:false,powerPreference:'high-performance'});
+  renderer.autoClear=false;renderer.setClearColor(0,0);
+  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(FOV,1,.06,20);size();
+  addEventListener('resize',size);screen.orientation?.addEventListener('change',()=>{zero=null;ref=null});
+  live=true;$('gate').hidden=true;$('bar').hidden=false;
+  if(!test)setupHands();frame();
+ }catch(e){
+  stream?.getTracks().forEach(t=>t.stop());$('err').textContent=e.name==='NotAllowedError'?'鏡頭權限遭拒，請允許相機或選無鏡頭試玩。':e.message;
+  $('go').disabled=$('demo').disabled=false;
+ }
+}
+const ready=load(CDN+'three@0.160.0/build/three.min.js').catch(()=>{});
+$('go').onclick=()=>boot(false);$('demo').onclick=()=>boot(true);
+</script></body></html>
