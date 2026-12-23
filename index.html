@@ -1,433 +1,2186 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>浮境 · Photo Portal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- iPhone：「加入主畫面」後開啟即可隱藏網址列 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>浮境 V4 · Photo Portal</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#040d17;color:#eefaff;font:15px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
-canvas,#gate,#bar{position:fixed;inset:0}canvas{width:100%;height:100%;pointer-events:none}
-video{position:fixed;width:2px;height:2px;opacity:.01}
-#gate{z-index:5;display:grid;place-items:center;overflow:auto;touch-action:pan-y;background:radial-gradient(ellipse at 60% 40%,#13364a88,transparent 70%),#030b14dc}
-main{max-width:600px;padding:24px;width:100%}small{color:#83e4d6;letter-spacing:.25em;font:12px monospace}
-h1{font-size:clamp(28px,6vh,48px);font-weight:500;letter-spacing:.12em;margin:8px 0 12px}
-p{line-height:1.7;color:#c0d6e2;margin:8px 0 14px}button,select{cursor:pointer;background:#102537ed;color:white;border:1px solid #a3dbff44;border-radius:22px;padding:10px 15px;font:inherit}
-button:active{transform:scale(.97)}#go,.on{background:#93f4df;color:#062626;font-weight:650}
-.row,#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#bar{top:auto;bottom:max(6px,env(safe-area-inset-bottom));justify-content:center;font-size:12px;z-index:3;pointer-events:none}
-#bar>*{pointer-events:auto;padding:7px 10px}#err{color:#ffcd91;font-size:13px}
-[hidden]{display:none!important}#reset{position:fixed;top:0;right:0;width:65px;height:60px;opacity:0;z-index:4}
-@media(max-height:420px){main{padding:12px 20px}p{font-size:13px;margin:6px 0}h1{margin:4px 0}}
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none; }
+  #gl, #hud { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud { pointer-events: none; }
+  /* iOS 上 display:none 的 video 可能停止更新，所以縮到 1px 藏起來 */
+  #video { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }
+
+  button { font: inherit; color: #fff; background: #20303a; border: 1px solid #4a6270; border-radius: 10px;
+    padding: 10px 16px; min-height: 44px; }
+  button:active { background: #345060; }
+  button.primary { background: #0b7f68; border-color: #35d6b4; font-weight: 700; }
+
+  #start { position: fixed; inset: 0; z-index: 10; background: #0a1014; overflow: auto; touch-action: pan-y;
+    padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+             max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+  #start > div { max-width: 640px; margin: 0 auto; }
+  #start h1 { font-size: 24px; margin: 0 0 8px; }
+  #start p, #start li { font-size: 15px; line-height: 1.6; color: #c4d2d9; margin: 4px 0; }
+  #start ol { padding-left: 22px; margin: 8px 0 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+  #startMsg { color: #ffb86b; white-space: pre-wrap; }
+
+  /* 調整面板：固定在畫面正中央，半透明以便邊調邊看 */
+  #bar { position: fixed; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(600px, 86vw); max-height: 90%; overflow: auto; touch-action: pan-y;
+    background: rgba(8,14,18,.78); border-radius: 14px; padding: 10px 14px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  #bar button { padding: 4px 10px; min-height: 36px; font-size: 14px; }
+  #sliders { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; }
+  #bar label { font-size: 13px; display: flex; align-items: center; gap: 8px; min-height: 32px; white-space: nowrap; }
+  #bar input { flex: 1; min-width: 0; accent-color: #35d6b4; }
+  #bar output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  #aiLog { flex-basis: 100%; font-size: 12px; color: #ffb86b; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+  #rotate { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.85); display: none;
+    align-items: center; justify-content: center; font-size: 20px; text-align: center; padding: 24px; }
+  body.running.portrait #rotate { display: flex; }
+  [hidden] { display: none !important; }
+  #start{background:radial-gradient(ellipse at 75% 0%,#143e43,transparent 60%),#07121b;color:#effffa}
+  #start>div{max-width:720px}#start h1{font-size:32px;letter-spacing:.14em;margin:8px 0 12px}
+  #start h1 span{font-size:15px;font-weight:400;letter-spacing:.06em;color:#c6e6e7}
+  #start b,summary,.eyebrow{color:#93f2da}.eyebrow{font:12px monospace;letter-spacing:.15em}
+  .source{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid #b9fff326;background:#10232cb3;border-radius:16px}
+  #preview{width:62px;height:54px;object-fit:contain}#start .source p{margin:0;font-size:13px}
+  #start .row button{flex:1;min-width:180px}button{cursor:pointer;border-radius:14px}
+  button.primary{color:#062b29;background:#8cead5;border-color:#99fae5}
+  #start li,#start p{font-size:14px}details{margin:14px 0}summary{cursor:pointer}
+  #bar{background:#08141df2;border:1px solid #a2fff336}#bar #photoStatus{flex-basis:100%;font-size:13px;color:#92f1da;text-align:center}
+  body{touch-action:auto}#gl{touch-action:none}
 </style>
 </head>
 <body>
-<video id="video" autoplay playsinline muted></video>
-<canvas id="bg"></canvas><canvas id="gl"></canvas><canvas id="hud"></canvas>
-<section id="gate"><main>
-<small>PHOTO PORTAL　 /　 VRG PRO　 02</small>
-<h1>浮境</h1>
-<p>橫放手機，把照片對準取景框。右手在框旁捏合 0.4 秒，放開後揮手撥動光點。握拳 1.5 秒收回。</p>
-<div class="row"><button id="go">啟動後鏡頭、陀螺儀與 VR</button><button id="demo">無鏡頭試玩</button>
-<select id="quality" aria-label="取樣密度"><option value="132">省電 132²</option><option value="144" selected>標準 144²</option><option value="160">細緻 160²</option></select></div>
-<p>先坐穩再戴上眼鏡，微微前傾即可。輕點中央擷取或切換工具列，右上角收回。需連網載入套件。</p>
-<div id="err" role="status"></div>
-</main></section>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div id="rotate">請把手機轉成橫向，再放進 VRG Pro</div>
+
+<input type="file" accept="image/*" id="albumFile" hidden>
 <div id="bar" hidden>
-<button id="mode" class="on">快速測試 · 亮度</button><button id="snap">擷取</button>
-<button id="auto" class="on">自動靠近</button><button id="walk">走入</button>
-<button id="center">校正</button><button id="full">全螢幕</button><button id="exit">離開</button>
+  <div id="photoStatus" role="status">來源 · 後鏡頭</div>
+  <button id="pickAlbum">選擇照片</button><button id="clearAlbum" hidden>改用鏡頭</button>
+  <button id="btnCenter" class="primary">抓取中央</button>
+  <button id="btnClose">關閉面板</button>
+  <div id="sliders">
+    <label>場景弧度 <input id="sCurve" type="range" min="0" max="1" step="0.05"><output></output></label>
+    <label>撥動力道 <input id="sPush" type="range" min="0" max="1.6" step="0.05"><output></output></label>
+    <label>景深 <input id="sRelief" type="range" min="0" max="1.2" step="0.02"><output></output></label>
+    <label>場景大小 <input id="sSize" type="range" min="0.6" max="1.6" step="0.02"><output></output></label>
+    <label>場景距離 <input id="sDist" type="range" min="0" max="3" step="0.1"><output></output></label>
+    <label>雙眼視差 <input id="sSep" type="range" min="0" max="0.12" step="0.002"><output></output></label>
+    <label>畫面內移 <input id="sShift" type="range" min="0" max="0.25" step="0.005"><output></output></label>
+    <label>捏合靈敏度 <input id="sPinch" type="range" min="0.12" max="0.4" step="0.01"><output></output></label>
+  </div>
+  <button id="btnReset">收回粒子</button>
+
+  <button id="btnRecenter">重設空間定位</button>
+  <button id="btnCalib">校正走動</button>
+  <button id="btnWalk">往前走 1 公尺</button>
+  <button id="btnStep"></button>
+  <button id="btnLite"></button>
+  <button id="btnFill"></button>
+  <button id="btnMode"></button>
+  <button id="btnGyro"></button>
+  <button id="btnFull">全螢幕</button>
+  <div id="aiLog" hidden></div>
 </div>
-<button id="reset" aria-label="收回粒子"></button>
-<script>
-'use strict';
-const $=id=>document.getElementById(id), video=$('video'), bg=$('bg').getContext('2d'), hud=$('hud').getContext('2d');
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
-const smooth=x=>(x=clamp(x),x*x*(3-2*x)), now=()=>performance.now()/1000;
-const make=(w,h=w)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c};
-const CDN='https://cdn.jsdelivr.net/npm/';
-function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.onload=ok;s.onerror=()=>no(Error('無法下載套件，請檢查網路'));s.src=src;document.head.append(s)})}
-let W,H,E,S,DPR,N,source,renderer,scene,cam,cloud,U,stream,live=false,demo=false;
-let state='scan',start=0,phase=0,ret=0,serial=0,origin=[0,0],last=0,walk=0,goal=0,auto=true;
-let gyro='等待感測',track='載入手勢中',aiText='',ai=false,worker,task=0,depthStart=Infinity;
-let hands=[],pin=-1,fist=-1,previous=0,saved='',holdSide='',hint='',hintUntil=0;
-const note=s=>{hint=s;hintUntil=now()+2};
-const movement=[0,1].map(()=>({x:0,y:0,p:0}));
-const DIST=3,FOV=56,VH=2*DIST*Math.tan(FOV*Math.PI/360);
-function size(){
- W=innerWidth;H=innerHeight;E=W/2;S=Math.min(E,H)*.63;
- DPR=Math.min(devicePixelRatio||1,1.65,Math.sqrt(2200000/(W*H)));
- for(const ctx of [bg,hud]){ctx.canvas.width=Math.round(W*DPR);ctx.canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
- renderer.setPixelRatio(DPR);renderer.setSize(W,H,false);
- cam.aspect=E/H;cam.updateProjectionMatrix();calibrate();ref=null;
+
+<div id="start"><div>
+  <div class="eyebrow">PHOTO PORTAL　 /　VRG PRO　 04</div>
+  <h1>浮境 <span>從照片裡拉出一個世界</span></h1>
+  <div class="source">
+    <button id="beforePick">從相簿選照片</button>
+    <img id="preview" hidden alt="照片預覽">
+    <div><b id="sourceTitle">即時後鏡頭</b><p id="sourceHint">也可以直接對準實體照片。</p></div>
+    <button id="beforeClear" hidden>移除</button>
+  </div>
+  <div class="row">
+    <button class="primary" id="goMock">快速啟動 · 亮度景深</button>
+    <button id="goAI">啟動 AI 景深</button>
+  </div>
+  <p id="startMsg" role="status"></p>
+  <p>手機橫放，允許相機與動作感測。先拿著手機確認定位，再放進眼鏡。<b>請先坐穩測試，保持周圍淨空，避免遮住視線時走動。</b></p>
+  <ol>
+    <li><b>捏住</b>　拇指與食指捏合 0.4 秒，移動光球，鬆開才展開。</li>
+    <li><b>撥動</b>　手掌在眼前揮過，附近粒子會讓開再歸位。</li>
+    <li><b>換位置</b>　握拳靜止 1 秒抓回場景，張開手重新放置。</li>
+    <li><b>收回</b>　先放下手，再張掌靜止 1.5 秒。也能輕點角落。</li>
+  </ol>
+  <details><summary>框選、定位與 AI 說明</summary>
+  <p>使用後鏡頭時，兩手食指指向照片對角並停穩可框選。使用相簿時，捏合會取用整張照片，鏡頭仍負責追蹤手勢和房間。</p>
+  <p>輕觸畫面開啟工具列，可切換相簿、免手勢擷取、調整景深和撥動力道。定位失敗會切到陀螺儀模式，可按「往前走」模擬靠近。</p>
+  <p>需要校正時請先取下眼鏡。定位模式下比 V 停 1 秒，手持手機在安全空間直走 1 公尺，停穩後再次比 V。</p>
+  <p>快速模式以亮度模擬深度。AI 會下載模型，側面補圖預設關閉。影像在本機處理，補出的遮蔽區域是推估結果。</p>
+  </details>
+  <p style="font-size:12px">空間定位使用 8th Wall Engine，© 2026 Niantic Spatial, Inc.，依
+    <a style="color:#8fd" href="https://github.com/8thwall/engine/blob/main/LICENSE" target="_blank" rel="noopener">XR Engine License Agreement</a>
+    使用；該軟體按現狀提供，不附任何擔保。</p>
+</div></div>
+
+<script type="module">
+/* =====================================================================
+ * 0. 設定
+ * ===================================================================== */
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+const URLS = {
+  three: CDN + 'three@0.188.0/build/three.module.js',
+  vision: CDN + '@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs',
+  visionWasm: CDN + '@mediapipe/tasks-vision@0.10.35/wasm',
+  handModel: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  xr: CDN + '@8thwall/engine-binary@1.0.0/dist/xr.js',   // 空間定位（iPhone / Android 皆可）
+  ortLite: CDN + 'onnxruntime-web@1.14.0/dist/',            // 與輕量引擎相同版本
+  inpaint: 'https://huggingface.co/andraniksargsyan/migan/resolve/406830d0fa60666da0071c342ad2fbc8f30c5c64/migan_pipeline_v2.onnx',   // MI-GAN 補圖模型（MIT 授權，28 MB）
+  transformers: CDN + '@huggingface/transformers@3.8.1',
+  transformersLite: CDN + '@xenova/transformers@2.17.2',   // 記憶體需求約一半的舊版引擎，iPhone 優先使用
+};
+const CFG = {
+  depthModel: 'Xenova/depth-anything-small-hf',
+  depthInput: 392,        // 模型輸入邊長，須為 14 的倍數。越大越細緻、越慢
+  aiPages: +new URLSearchParams(location.search).get('pages') || 4096,   // AI 記憶體上限（每頁 64 KB，4096 = 256 MB；實測 128 MB 已足夠）
+  aiTimeout: 45000,      // AI 超過此時間（毫秒）就自動改用亮度深度
+  captureMax: 1024,       // 擷取圖片的最長邊
+  // 畫質：particles 粒子數；dpr 3D 畫面解析度上限；extra 補背景與側面厚度的粒子上限；step 補側面的取樣間隔
+  quality: {
+    low: { name: '流暢', particles: 110 * 110, dpr: 1.2, extra: 7000, step: 3 },
+    mid: { name: '標準', particles: 160 * 160, dpr: 1.6, extra: 14000, step: 2 },
+    high: { name: '高', particles: 230 * 230, dpr: 2, extra: 24000, step: 2 },
+    ultra: { name: '超高', particles: 330 * 330, dpr: 2.6, extra: 44000, step: 2 },
+  },
+  grains: 420,            // 捏住時聚成一團的顆粒數
+  grabMs: 400,            // 右手捏合多久觸發抓取
+  grabBox: 0.56,          // 中央抓取框佔單眼畫面的比例
+  expandMs: 1800,         // 飛散 → 聚合 → 展開的總時間
+  collapseMs: 900,        // 收回動畫的時間
+  nearDist: 1.0,          // 照片中最近的東西，離擷取時的站立位置多遠（公尺）
+  roomDepth: 3.0,         // 不論照片拍得多遠，正前方主要表面都調整到離拍攝點這麼遠（公尺）
+  photoTan: 0.65,         // 假設的照片視角（半角正切值，0.65 約等於 66 度）
+  eyeHeight: 1.5,         // 沒有空間定位時假設的眼睛高度（公尺）
+  trackTimeout: 25000,    // 空間定位超過此時間仍無法啟動，就改用備援模式
+  walkSpeed: 0.9,         // 備援模式：捏合或踏步的前進速度（公尺/秒）
+  walkMax: 5,             // 備援模式：離起點最遠距離（公尺）
+  standOff: 0.8,          // 備援模式：走到物體前多遠停下（公尺）
+  stepLen: 0.45,          // 踏一步前進多少（公尺）
+  stepAccel: 1.2,         // 踏步靈敏度（公尺/秒²），越小越敏感
+  handInterval: 45,       // 手部偵測最短間隔（毫秒）
+  handIntervalIdle: 130,  // 運算中 / 顯示成果時降頻，把算力讓給其他工作
+  dwellMs: 1500,          // 框選靜止多久觸發
+  dwellMove: 0.035,       // 靜止容許的位移（佔畫面比例）
+  minBox: 0.10,           // 選取框最小邊長（佔畫面比例）
+  countStepMs: 600,       // 倒數每一拍的長度
+fistMs: 900,            // 握拳多久抓起場景
+  veeMs: 1000,            // 比 V 多久開始或完成校正走動
+  stillAccel: 0.15,       // 加速度低於這個值（m/s²）視為手機靜止
+  palmMs: 1500,           // 張開手掌靜止多久收回
+  palmMove: 0.05,         // 手掌靜止容許的位移（佔畫面比例）
+  pinchOff: 0.46,         // 放開門檻：畫面上的指距 ÷ 手掌長（捏合門檻在面板的「捏合靈敏度」調整）
+};
+const DEBUG = new URLSearchParams(location.search).has('debug'); // 網址加 ?debug 顯示 FPS
+
+const $ = id => document.getElementById(id);
+const video = $('video'), glCanvas = $('gl'), hudCanvas = $('hud'), hud = hudCanvas.getContext('2d');
+const quality = () => CFG.quality[settings.quality];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// 使用者微調過的參數存在 localStorage（沿用第一版調好的視差與畫面內移）
+const settings = { relief: 0.55, size: 1, sep: 0.064, shift: 0, dist: 0.4, step: true, quality: 'mid', fill: false, pinch: 0.33, push: 1, curve: 0.55 };   // pinch：指距小於手掌長的幾成才算捏合，越小越不容易觸發
+try {
+  const v1 = JSON.parse(localStorage.getItem('vrg3d') || '{}'), v2 = JSON.parse(localStorage.getItem('vrg3d-v2') || '{}'), v3 = JSON.parse(localStorage.getItem('vrg3d-v3') || '{}');
+  if ('shift' in v1) settings.shift = v1.shift;
+  if ('sep' in v1) settings.sep = v1.sep;
+  delete v2.dist;                                    // 場景距離改用新的預設值，其他設定沿用
+  Object.assign(settings, v2, v3);
+  settings.ultra = true;
+  if (!CFG.quality[settings.quality]) settings.quality = 'high';
+} catch {}
+
+/* =====================================================================
+ * 1. 狀態機
+ *    SEARCH ──單手捏合 0.4 秒──────────────┐
+ *       ⇅                                  ▼
+ *    FRAMING（雙手框選）→ COUNTDOWN → COMPUTING → HELD → EXPAND → DONE
+ *    單手捏合時，照片粒子會停在指尖（cloud.held），放開手指才在該方向展開；
+ *    HELD 表示景深已算好、只等放開。放開時還沒算好，就停在放開的位置等待。
+ *       ▲                                                   │
+ *       └──────────── COLLAPSE ◄── 張開手掌 1.5 秒 / 點角落 ─┘
+ * ===================================================================== */
+const app = {
+  state: 'WAIT',
+  since: 0,              // 進入目前狀態的時間
+  note: '',              // 補充說明（下載進度、退回原因等）
+  useAI: true,
+  box: null,             // 目前選取框（影片正規化座標 0~1：x0,y0,x1,y1）
+  dwellAnchor: null, dwellStart: 0,
+  lastOpen: null,        // 捏合前最後一次的食指框，避免捏合動作讓框變形
+  veeStart: 0, veeLast: 0, veeAt: null, veeFrom: null, veeArmed: true,   // 比 V 計時與位置
+  fistStart: 0, fistLast: 0, fistAt: null,   // 握拳計時與位置
+  grabStart: 0, grabLast: 0, grabAt: null,   // 單手捏合計時與位置
+  needRelease: false,    // 收回後要先放開捏合，才能再次抓取
+  palmArmed: false, palmClear: 0, palmStart: 0, palmLast: 0, palmAnchor: null,
+  countStart: 0,
+  cooldownUntil: 0,
+  jobId: 0,              // 每次擷取 / 重置都 +1，用來丟棄過期的 AI 結果
+  resultMode: '',
+};
+const statusText = () => ({
+  WAIT: '等待鏡頭',
+  SEARCH: !world.ready() ? '慢慢前後左右移動，讓手機認識空間'
+    : !hands.ready ? (hands.error ? '手部追蹤無法載入' : '載入手部追蹤中')
+    : app.grabStart ? '抓取中，請捏住' : album ? '相簿照片就緒 · 捏合抓取' : '對準中央框 · 捏合 0.4 秒',
+  FRAMING: '框選中：保持不動或雙手捏合',
+  COUNTDOWN: '即將擷取，請保持頭部不動',
+  COMPUTING: cloud?.held ? '捏住不放，轉頭選擇位置' : app.useAI ? 'AI 計算景深中，完成後在此展開' : '計算景深中',
+  HELD: cloud?.held?.fist ? '移動或轉頭選位置，張開手釋放' : '準備好了，放開手指釋放場景',
+  EXPAND: '展開中',
+  DONE: world.on ? '場景已固定在現實空間（' + app.resultMode + '）' : '3D 場景完成（' + app.resultMode + '）',
+  COLLAPSE: '粒子收回中',
+})[app.state];
+const hasCloud = () => ['COMPUTING', 'HELD', 'EXPAND', 'DONE'].includes(app.state);
+
+function setState(s, note = '') { app.state = s; app.note = note; app.since = performance.now(); }
+
+/** 收回：有粒子時先播收回動畫，否則直接回到掃描狀態 */
+function resetScan(why) {
+  if (app.state === 'COLLAPSE' || app.state === 'WAIT') return;
+  if (cloud) skipAI?.();
+  if (cloud) diag.resets.push(typeof why === 'string' ? why : '按鈕');
+  app.jobId++;
+  skipAI = null;
+  app.box = app.dwellAnchor = app.lastOpen = null;
+  app.grabStart = app.palmStart = app.fistStart = 0;
+  if (cloud) { cloud.collapseFrom = cloud.form; setState('COLLAPSE'); }
+  else backToSearch();
 }
-// 兩眼共享同一個未鏡像的中央裁切，手部與取樣皆沿用這個座標系。
-function crop(){
- const w=source.videoWidth||source.width,h=source.videoHeight||source.height,k=Math.max(E/w,H/h);
- return [(w-E/k)/2,(h-H/k)/2,E/k,H/k];
-}
-function paint(){
- const c=crop();
- for(let i=0;i<2;i++)bg.drawImage(source,...c,i*E,0,E,H);
- if(phase>0){bg.fillStyle='rgba(2,9,20,'+phase*(.26+.56*walk)+')';bg.fillRect(0,0,W,H)}
-}
-// 內建日落山景供沒有鏡頭的裝置驗證顏色、邊緣和立體感。
-function landscape(){
- const c=make(800),g=c.getContext('2d'),grad=g.createLinearGradient(0,0,0,800);
- ['#092254','#7d65b1','#ffb177','#227985','#031528'].forEach((s,i)=>grad.addColorStop(i/4,s));
- g.fillStyle=grad;g.fillRect(0,0,800,800);g.fillStyle='#fff7c0';g.beginPath();g.arc(450,345,68,0,7);g.fill();
- for(let k=0;k<4;k++){g.fillStyle=['#915480','#503473','#18446b','#09233c'][k];g.beginPath();g.moveTo(0,465);
- for(let x=0;x<=800;x++)g.lineTo(x,330+k*37-125*Math.abs(x-420)/400+29*Math.sin(x*.021+k*2)+11*Math.sin(x*.059+k));
- g.lineTo(800,465);g.fill()}
- for(let i=0;i<1200;i++){let y=Math.random()*330;g.fillStyle='rgba(255,222,162,'+Math.random()*.72+')';g.fillRect(450+(Math.random()-.5)*(40+y*.65),465+y,Math.random()*23,1.6)}
- return c;
-}
-// 著色器中逐點運算，兩眼共享幾何。position.xy 是以中心為原點的照片座標。
-const vertex=`
-attribute vec3 rgb,seed;
-attribute float deep;
-uniform float t,expand,burst,fade,aiMix,span,nearer,px;
-uniform vec2 tip;
-uniform vec3 palm0,palm1;
-varying vec3 tint;
-varying float opacity;
-vec3 repel(vec3 p,vec3 h){
- vec2 d=p.xy-h.xy;
- float f=h.z*(1.-smoothstep(.0,.51,length(d)));
- return vec3(normalize(d+vec2(.0001))*f*.22,-f*.45);
-}
-void main(){
- vec2 uv=position.xy;
- float r=length(uv);
- float edge=smoothstep(.57,1.18,r);
- float a=seed.x*37.0;
- float wave=sin(t*1.34+a);
- vec3 jitter=seed+vec3(.16*sin(t*3.+a),.18*wave,.11*cos(a+t*2.));
- vec3 ball=vec3(tip,0.)+jitter*.087;
- float depth=mix(position.z,deep,aiMix)-.5;
- float angle=uv.x*.74;
- vec3 field=vec3(sin(angle)/.74,uv.y*.91,(1.-cos(angle))/.74+depth*.54);
- field+=edge*edge*(seed*.21+vec3(.025*cos(t+a),.053*wave,.029*sin(t+a)));
- // 走入時增加深度，部分邊緣光點穿過視野，中央保留可辨識的影像。
- field.z+=nearer*(depth*.30+edge*.62*(seed.z+1.));
- field*=span;
- vec3 p=mix(ball,field,expand)+jitter*burst*span*.66;
- p+=expand*(repel(p,palm0)+repel(p,palm1));
- vec4 eye=modelViewMatrix*vec4(p,1.);
- gl_Position=projectionMatrix*eye;
- float z=max(.15,-eye.z);
- float twinkle=.87+.13*sin(4.*t+seed.z*46.);
- gl_PointSize=clamp(px*mix(.42,1.,expand)*3./z*(1.+edge*.28*wave),1.,32.);
- tint=mix(vec3(.56,.94,1.),rgb+.045,(.34+.66*expand));
- opacity=fade*mix(.12,.98,expand)*(1.-expand*.97*edge)*mix(twinkle,1.,expand*(1.-edge))*smoothstep(.12,.48,z);
-}`;
-const fragment=`
-varying vec3 tint;
-varying float opacity;
-void main(){
- float d=length(gl_PointCoord-.5)*2.;
- if(d>=1.) discard;
- float core=1.-smoothstep(.18,.60,d);
- float glow=exp(-4.*d*d);
- gl_FragColor=vec4(tint*(1.+.24*core),opacity*(.76*core+.29*glow));
-}`;
-function capture(point=[0,0]){
- if(!live||state!=='scan')return;
- const [x,y,w,h]=crop(),s=w*S/E,c=make(320),g=c.getContext('2d');
- g.drawImage(source,x+(w-s)/2,y+(h-s)/2,s,s,0,0,320,320);
- const b=make(N).getContext('2d');b.drawImage(c,0,0,N,N);
- const data=b.getImageData(0,0,N,N).data,geo=new THREE.BufferGeometry();
- let pos=[],rgb=[],seed=[],deep=[];
- for(let i=0;i<N*N;i++){
-  let u=((i%N+.5)/N-.5)*2,v=1-2*(Math.floor(i/N)+.5)/N;
-  let r=data[4*i]/255,g=data[4*i+1]/255,b=data[4*i+2]/255,l=.2126*r+.7152*g+.0722*b;
-  pos.push(u,v,l);rgb.push(r,g,b);deep.push(l);
-  let a=Math.random()*6.283185,z=Math.random()*2-1,d=Math.cbrt(Math.random()),q=Math.sqrt(1-z*z)*d;
-  seed.push(q*Math.cos(a),q*Math.sin(a),z*d);
- }
- for(const [key,arr] of Object.entries({position:pos,rgb,seed,deep}))geo.setAttribute(key,new THREE.Float32BufferAttribute(arr,key==='deep'?1:3));
- U={};for(let k of 't expand burst fade aiMix span nearer px'.split(' '))U[k]={value:0};
- U.tip={value:new THREE.Vector2()};U.palm0={value:new THREE.Vector3()};U.palm1={value:new THREE.Vector3()};
- cloud=new THREE.Points(geo,new THREE.ShaderMaterial({uniforms:U,vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,depthTest:false}));
- cloud.frustumCulled=false;scene.add(cloud);
- origin=point;state='ball';start=now();serial++;pin=fist=-1;depthStart=Infinity;ref=null;
- saved=g.getImageData(0,0,320,320);if(ai){try{estimate()}catch(e){failAI(e)}}
- $('snap').textContent='收回';calibrate();
-}
-function reset(){
- if(!cloud||state==='return')return;
- serial++;state='return';start=now();ret=phase;goal=0;fist=pin=-1;aiText='';
- for(let k of ['expand','burst','fade','aiMix'])U[k].from=U[k].value;
-}
-function dispose(){
- scene.remove(cloud);cloud.geometry.dispose();cloud.material.dispose();cloud=U=saved=null;phase=walk=goal=0;state='scan';ref=null;
- $('snap').textContent='擷取';$('walk').textContent='走入';calibrate();
+function backToSearch() {
+  store.set('vrg3d-live', null);
+  clearCloud();
+  app.needRelease = true;
+  app.cooldownUntil = performance.now() + 800;   // 避免收回後立刻又觸發
+  setState('SEARCH');
 }
 
-// 在獨立執行緒載入量化深度模型。只傳像素給本機 Worker。
-async function depthWorker(){
- let pipe,queue=Promise.resolve();
- self.onmessage=e=>{queue=queue.then(()=>run(e))};
- async function run({data:{id,rgba}}){
-  try{
-   const {pipeline,env,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/dist/transformers.min.js');
-   env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1;
-   pipe??=await pipeline('depth-estimation','Xenova/depth-anything-small-hf',{device:'wasm',dtype:'q8'});
-   postMessage({id,status:'AI 計算景深中'});
-   let {depth}=await pipe(new RawImage(rgba,320,320,4).rgb());
-   postMessage({id,bytes:depth.data,w:depth.width,h:depth.height,ch:depth.channels});
-  }catch(e){postMessage({id,error:String(e)})}
- };
+/* =====================================================================
+ * 2. 鏡頭、全螢幕、防休眠
+ * ===================================================================== */
+let stream = null;
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia)
+    throw new Error('瀏覽器無法使用相機。請用 HTTPS 網址開啟，並改用 Chrome 或 Safari。');
+  stream?.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+  });
+  video.srcObject = stream;
+  await video.play();
 }
-function failAI(e){
- console.warn(e);worker?.terminate();worker=null;ai=false;depthStart=Infinity;modeLabel();aiText='AI 無法使用，已切回亮度';
+
+async function enterFullscreen() {
+  // 必須在點擊事件中呼叫；不支援的瀏覽器（例如部分 iPhone）會略過
+  const el = document.documentElement;
+  try { await (el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.()); } catch {}
+  try { await screen.orientation?.lock?.('landscape'); } catch {}
 }
-function estimate(){
- const id=++task,shot=serial;aiText='載入 AI 景深模型…';
- if(!worker){
-  let url=URL.createObjectURL(new Blob(['('+depthWorker.toString()+')()'],{type:'text/javascript'}));
-  worker=new Worker(url,{type:'module'});URL.revokeObjectURL(url);
-  worker.onerror=failAI;
- }
- worker.onmessage=({data:d})=>{
-  if(d.id!==task||shot!==serial||!ai||!cloud)return;
-  if(d.error)return failAI(d.error);
-  if(d.status){aiText=d.status;return}
-  const attr=cloud.geometry.attributes.deep;
-  for(let i=0;i<N*N;i++){
-   let x=Math.floor((i%N+.5)*d.w/N),y=Math.floor((Math.floor(i/N)+.5)*d.h/N);
-   attr.array[i]=d.bytes[(y*d.w+x)*d.ch]/255;
-  }
-  attr.needsUpdate=true;depthStart=now();aiText='AI 景深完成';
- };
- worker.postMessage({id,rgba:saved.data});
-}
-function modeLabel(){$('mode').textContent=ai?'AI 景深 · 切回快速':'快速測試 · 亮度'}
-$('mode').onclick=()=>{
- ai=!ai;modeLabel();aiText='';depthStart=Infinity;
- if(ai&&saved&&state!=='return'){try{estimate()}catch(e){failAI(e)}}
- if(!ai){task++;worker?.terminate();worker=null}
-};
-// 以掌寬正規化，避免遠近改變捏合門檻。後鏡頭未鏡像，需反轉 Hands 的左右手標記。
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function results(r){
- const t=now();if(t-previous>.32)pin=fist=-1;previous=t;
- hands=(r.multiHandLandmarks||[]).map((lm,i)=>{
-  const p=lm.map(v=>({x:v.x*E,y:v.y*H}));
-  const width=Math.max(dist(p[5],p[17]),dist(p[0],p[9])*.75,1);
-  const right=r.multiHandedness?.[i]?.label==='Left';
-  const curled=[8,12,16,20].filter(k=>dist(p[k],p[0])<dist(p[k-2],p[0])*1.04).length;
-  return {p,right,width,closed:curled===4,pinch:dist(p[4],p[8])/width<(pin>=0?.36:.28),x:(p[0].x+p[9].x)/2,y:(p[0].y+p[9].y)/2}
- });
- let hand=hands.find(h=>h.right&&!h.closed&&h.pinch);
- if(state==='scan'&&hand){
-  if(pin<0)pin=t;
-  if(t-pin>=.4)capture([(hand.p[8].x-E/2)/H,(H/2-hand.p[8].y)/H]);
- }else pin=-1;
- if(state==='open'&&hands.length===1&&hands[0].closed){
-  if(fist<0)fist=t;if(t-fist>=1.5)reset();
- }else fist=-1;
-}
-const input=make(400);let detector,busy=false,nextHand=0;
-async function setupHands(){
- const root=CDN+'@mediapipe/hands@0.4.1675469240/';
- try{
-  await load(root+'hands.js');detector=new Hands({locateFile:f=>root+f});
-  detector.setOptions({maxNumHands:2,modelComplexity:0,selfieMode:false,minDetectionConfidence:.64,minTrackingConfidence:.55});
-  detector.onResults(results);await detector.initialize();track='手勢就緒';
- }catch(e){console.warn(e);track='手勢不可用 · 請點擷取';detector=null}
-}
-async function detect(t){
- if(!detector||busy||track!=='手勢就緒'||t<nextHand)return;
- busy=true;nextHand=t+.065;
- try{
-  const h=Math.round(input.width*H/E);if(input.height!==h)input.height=h;
-  input.getContext('2d').drawImage(video,...crop(),0,0,input.width,h);
-  await detector.send({image:input});
- }catch(e){console.warn(e);detector=null;track='手勢中斷 · 請點擷取'}
- finally{busy=false}
-}
-// 使用四元數的相對旋轉避免 359° 跨到 0° 時跳動，補償手機橫放方向。
-let attitude,zero,yaw=0,pitch=0,dx=0,dy=0;
-function calibrate(){zero=attitude?.clone();yaw=pitch=dx=dy=0}
-function orient(e){
- if(!window.THREE||e.beta==null||e.gamma==null)return;
- const rad=Math.PI/180;
- attitude=new THREE.Quaternion().setFromEuler(new THREE.Euler(e.beta*rad,(e.alpha||0)*rad,-e.gamma*rad,'YXZ'))
- .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2))
- .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-(screen.orientation?.angle??window.orientation??0)*rad));
- if(!zero)calibrate();
- const v=new THREE.Vector3(0,0,-1).applyQuaternion(zero.clone().invert().multiply(attitude));
- dx=clamp(Math.atan2(v.x,-v.z),-.72,.72);dy=clamp(Math.asin(clamp(v.y,-1,1)),-.55,.55);gyro='轉頭就緒';
-}
-async function sensors(){
- try{
-  const O=window.DeviceOrientationEvent;
-  if(!O||(O.requestPermission&&await O.requestPermission()!=='granted'))throw Error();
-  addEventListener('deviceorientation',orient);
- }catch{gyro='轉頭未授權'}
-}
-// 比對低解析度影像的局部紋理。至少三個象限一致向外擴張才判定靠近。
-// 估測值僅控制視覺推進，沒有公尺單位。紋理不足時保持現狀。
-const mini=make(96),mc=mini.getContext('2d',{willReadFrequently:true});
-let ref=null,nextFlow=0;
-function motion(a,b){
- let groups=[[],[],[],[]];
- for(let y=14;y<=82;y+=17)for(let x=14;x<=82;x+=17){
-  let u=x-48,v=y-48;if(Math.hypot(u,v)<20)continue;
-  let best=Infinity,m=0,base=0;
-  for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
-   let err=0;
-   for(let l=-3;l<=3;l+=2)for(let k=-3;k<=3;k+=2){
-    let q=(y+l)*96+x+k;err+=Math.abs(a[q]-b[q+j*96+i])
-   }
-   if(!i&&!j)base=err;
-   if(err<best){best=err;m=(i*u+j*v)/(u*u+v*v)}
-  }
-  if(base>120&&best<base*.63&&best<360)groups[(u>0?1:0)+(v>0?2:0)].push(m);
- }
- const med=g=>g.sort((x,y)=>x-y)[Math.floor(g.length/2)];
- const votes=groups.filter(g=>g.length>=2).map(med);
- for(let sign of [1,-1]){
-  const ok=votes.filter(k=>k*sign>.009);
-  if(ok.length>=3)return med(ok);
- }
- return 0;
-}
-function approach(t){
- if(demo||!auto||state!=='open'||t<nextFlow)return;
- nextFlow=t+.13;
- let [x,y,w,h]=crop(),s=Math.min(w,h);
- mc.drawImage(video,x+(w-s)/2,y+(h-s)/2,s,s,0,0,96,96);
- const data=mc.getImageData(0,0,96,96).data,b=new Uint8Array(96*96);
- for(let i=0;i<b.length;i++)b[i]=data[4*i+1];
- if(ref)goal=clamp(goal+clamp(motion(ref,b)*2.8,-.17,.17));
- ref=b;
-}
-function setAuto(v){auto=v&&!demo;ref=null;$('auto').classList.toggle('on',auto);$('auto').textContent=auto?'自動靠近':'手動靠近'}
-$('auto').onclick=()=>{setAuto(!auto);if(demo)note('試玩請按「走入」')};
-$('walk').onclick=()=>{if(state!=='open')return note('請先擷取並等候展開');setAuto(false);goal=goal>.5?0:1};
-$('center').onclick=()=>{calibrate();goal=0;ref=null;note('已重新置中')};
-$('snap').onclick=()=>cloud?reset():capture();$('reset').onclick=reset;
-$('exit').onclick=()=>{stream?.getTracks().forEach(t=>t.stop());location.reload()};
-function fullscreen(){
- try{document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>note('請手動橫放手機'))}catch{}
-}
-$('full').onclick=fullscreen;
-addEventListener('click',e=>{
- if(!live||e.target!==document.body&&e.target!==document.documentElement)return;
- if(state==='scan')capture();else $('bar').hidden=!$('bar').hidden;
+
+async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  keepAwake();
+  if (world.on || !stream) return;      // 定位模式的相機由引擎管理
+  try {
+    // 切到背景再回來時，系統可能已經收回相機
+    if (stream.getVideoTracks()[0]?.readyState !== 'live') await startCamera();
+    else await video.play();
+  } catch { app.note = '鏡頭中斷，請重新整理頁面'; }
 });
 
-function animate(t,dt){
- const age=t-start;
- if(state==='return'){
-  let f=smooth(age/.78);phase=ret*(1-f);
-  for(let k of ['expand','burst','fade','aiMix'])U[k].value=U[k].from*(1-(k==='fade'?smooth((f-.68)/.32):f));
-  if(f>=1){dispose();return}
- }else{
-  phase=smooth((age-1)/1.8);
-  state=age<1?'ball':age<2.8?'fly':'open';
-  U.expand.value=phase;U.burst.value=smooth((age-1)/.45)*(1-smooth((age-1.45)/1.35));
-  U.fade.value=smooth(age/.13);U.aiMix.value=smooth((t-depthStart)/.85);
-  let hand=hands.find(h=>h.right);
-  if(state==='ball'&&hand){origin=[(hand.p[8].x-E/2)/H,(H/2-hand.p[8].y)/H]}
- }
- const span=VH*Math.min(E/H,1)*.51;
- U.t.value=t;U.span.value=span;U.px.value=span*2*H/VH*DPR*2.65/N;
- U.tip.value.set(origin[0]*VH,origin[1]*VH);U.nearer.value=walk;
- // 把手掌投影回點雲中央平面，個別平滑兩隻手的作用強度。
- for(let i=0;i<2;i++){
-  const m=movement[i],h=hands[i];
-  let power=0;
-  if(state==='open'&&h&&!h.closed){
-   const z=(DIST-walk*1.67)/DIST;
-   const x=(h.x-E/2)/H*VH*z+yaw*.65*phase,y=(H/2-h.y)/H*VH*z+pitch*.65*phase;
-   m.x=m.p<.02?x:mix(m.x,x,1-Math.exp(-dt*16));m.y=m.p<.02?y:mix(m.y,y,1-Math.exp(-dt*16));
-   power=smooth((h.width/Math.min(E,H)-.065)/.17);
+/* =====================================================================
+ * 3. 座標換算
+ *    影片以 cover 方式填滿單眼畫面，手部座標（影片 0~1）用同一套公式
+ *    換算，框線才會和背景對齊。
+ * ===================================================================== */
+const view = { W: 1, H: 1, eyeW: 1, shift: 0 };
+function coverScale() { return Math.max(view.eyeW / (video.videoWidth || 1), view.H / (video.videoHeight || 1)); }
+function toEye(nx, ny) {
+  const s = coverScale();
+  return [(nx - 0.5) * video.videoWidth * s + view.eyeW / 2, (ny - 0.5) * video.videoHeight * s + view.H / 2];
+}
+
+/* =====================================================================
+ * 4. 手部追蹤（MediaPipe Hand Landmarker，即 MediaPipe Hands 的後繼版）
+ * ===================================================================== */
+const hands = { ready: false, error: '', landmarker: null, list: [], lastRun: 0, lastSeen2: 0, ms: 0 };
+
+async function loadHands() {
+  try {
+    let wasmBase=URLS.visionWasm;
+    const { FilesetResolver, HandLandmarker } = await import(URLS.vision).catch(()=>{
+      wasmBase=CDN+'@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm';
+      return import(wasmBase.replace('/wasm','/vision_bundle.mjs'))
+    });
+    const fileset = await FilesetResolver.forVisionTasks(wasmBase);
+    const make = delegate => HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: URLS.handModel, delegate },
+      runningMode: 'VIDEO', numHands: 2,
+      // 第一人稱視角的手常只露出一部分，門檻略為放寬
+      minHandDetectionConfidence: 0.25, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.4,
+    });
+    try { hands.landmarker = await make('GPU'); }
+    catch (e) { console.warn('GPU 模式失敗，改用 CPU', e); hands.landmarker = await make('CPU'); }
+    hands.ready = true;
+  } catch (e) {
+    console.error(e);
+    hands.error = String(e?.message || e);
+    app.note = '請輕觸螢幕，用「抓取中央」測試';
   }
-  m.p=mix(m.p,power,1-Math.exp(-dt*(power>m.p?11:3.6)));
-  U['palm'+i].value.set(m.x,m.y,m.p);
- }
 }
-// 平行雙眼與離軸投影。取景面上的光球對準雙眼，不用內八相機。
-function stereo(){
- renderer.setScissorTest(false);renderer.clear();if(!cloud)return;
- renderer.setScissorTest(true);
- for(let i=0;i<2;i++){
-  const eye=(i-.5)*.064,z=DIST-walk*1.67;
-  cam.position.set(eye+yaw*.65*phase,pitch*.65*phase,z);
-  cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]=-eye*cam.projectionMatrix.elements[0]/z;
-  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-  renderer.setViewport(E*i,0,E,H);renderer.setScissor(E*i,0,E,H);renderer.render(scene,cam);
- }
-}
-function overlay(t){
- hud.clearRect(0,0,W,H);
- let msg={scan:track==='手勢就緒'?'右手捏合 0.4 秒':track,ball:'指尖吸附',fly:'粒子展開中',open:'揮手撥動　·　握拳 1.5 秒收回',return:'收回中'}[state];
- if(pin>=0)msg='捏合擷取中';if(fist>=0)msg='握拳收回中';
- if(hintUntil>t)msg=hint;if(W<H)msg='請橫放手機';
- for(let i=0;i<2;i++){
-  hud.save();hud.translate(i*E,0);hud.beginPath();hud.rect(0,0,E,H);hud.clip();
-  hud.strokeStyle='#95ffed';hud.lineWidth=1.6;
-  if(state==='scan'){
-   for(let a of [-1,1])for(let b of [-1,1]){
-    let x=E/2+a*S/2,y=H/2+b*S/2;
-    hud.beginPath();hud.moveTo(x-16*a,y);hud.lineTo(x,y);hud.lineTo(x,y-16*b);hud.stroke()
-   }
+
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/**
+ * 將單手的 21 個關節點轉成手勢資訊。
+ * lm：畫面座標（0~1）；w：3D 世界座標，用來判斷手指伸直與否；label：模型判斷的左右手
+ */
+function analyseHand(lm, w, label, prev) {
+  // 捏合用「畫面上」的指距：實測真實捏合時，3D 座標常高估拇指與食指的距離而漏判
+  const ar = video.videoWidth / video.videoHeight || 1;
+  const d2 = (a, b) => Math.hypot((lm[a].x - lm[b].x) * ar, lm[a].y - lm[b].y);
+  const palm = Math.max(d2(0, 9), d2(5, 17) * 1.3, 1e-6);
+  const gap = d2(4, 8) / palm;
+  const reach = [8, 12, 16, 20].map(t => dist3(w[t], w[0]) / (dist3(w[t - 2], w[0]) || 1e-6)); // >1 表示手指伸直
+  const straight = reach.map(r => r > 1.12);
+  const fist = reach.every(r => r < (prev?.fist ? 1.08 : 0.97));   // 四指都彎起；放開門檻較寬，避免抖動
+  const pinch = !fist && gap < (prev?.pinch ? CFG.pinchOff : settings.pinch);
+  // 只伸食指（容許另一指沒收好）：用於雙手框選，也避免拿著照片的手被當成框選
+  const point = straight[0] && !pinch && straight.slice(1).filter(Boolean).length <= 1;
+  // 比 V：食指與中指伸直並張開，另外兩指收起
+  const vee = straight[0] && straight[1] && reach[2] < 1.08 && reach[3] < 1.08 && !pinch && d2(8, 12) / palm > 0.28 && lm[8].y < lm[5].y && lm[12].y < lm[9].y;
+  const palmOpen = straight.every(Boolean) && gap > CFG.pinchOff + 0.04;
+  // 食指指尖平滑：移動快時跟得緊，靜止時抑制抖動
+  let tip = { x: lm[8].x, y: lm[8].y };
+  if (prev) {
+    const a = clamp(Math.hypot(tip.x - prev.tip.x, tip.y - prev.tip.y) * 18, 0.25, 1);
+    tip = { x: prev.tip.x + (tip.x - prev.tip.x) * a, y: prev.tip.y + (tip.y - prev.tip.y) * a };
   }
-  for(let h of hands){
-   hud.fillStyle=h.right?'#8fffea':'#ffc592';
-   for(let k of [0,4,8,12,16,20]){
-    let p=h.p[k];hud.beginPath();hud.arc(p.x,p.y,k===8?3:1.7,0,7);hud.fill()
-   }
-   const p=h.p[8];hud.font='11px sans-serif';hud.fillText(h.right?'右':'左',p.x+6,p.y-5);
-   if((pin>=0&&h.right)||fist>=0){
-    hud.beginPath();hud.arc(p.x,p.y,16,-Math.PI/2,6.283*clamp(pin>=0?(t-pin)/.4:(t-fist)/1.5)-Math.PI/2);hud.stroke()
-   }
+  // 收回用的手掌要直立且夠大，排除走路時背景被誤認成手
+  const upright = lm[9].y < lm[0].y - 0.05 && palm > 0.1;
+  return { lm, tip, label, gap, pinch, fist, point, palmOpen, upright, palm, vee,
+    pinchAt: { x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 }, center: { x: lm[9].x, y: lm[9].y } };
+}
+
+// 以腕部和慣用手標籤銜接相鄰影格，避免同一筆追蹤同時分給兩隻手。
+let handSequence=0, lastTracked=[];
+function detectHands(now) {
+  const busy = !!cloud;
+  if (!hands.ready || video.readyState < 2 || now - hands.lastRun < (cloud?.held ? CFG.handInterval : app.state === 'DONE' ? (settings.push>0 ? (fps<24?110:65) : 150) : busy ? CFG.handIntervalIdle : CFG.handInterval)) return;
+  hands.lastRun = now;
+  let r;
+  try { r = hands.landmarker.detectForVideo(video, now); }
+  catch (e) { hands.list=[];app.grabStart=app.fistStart=app.palmStart=0;console.warn('手部偵測失敗', e); return; }
+  hands.ms = performance.now() - now;
+
+  // 依畫面位置由左到右排序
+  const raw = r.landmarks.map((lm, i) => ({ lm, w: r.worldLandmarks[i], label: r.handedness[i]?.[0]?.categoryName, score: r.handedness[i]?.[0]?.score ?? 1 }))
+    .sort((a, b) => a.lm[0].x - b.lm[0].x);
+  // 同一隻手偶爾會被重複偵測，太靠近的視為同一隻
+  if (raw.length === 2 && Math.hypot(raw[0].lm[0].x - raw[1].lm[0].x, raw[0].lm[0].y - raw[1].lm[0].y) < 0.05
+      && Math.hypot(raw[0].lm[8].x - raw[1].lm[8].x, raw[0].lm[8].y - raw[1].lm[8].y) < 0.05) raw.pop();
+  const prev=lastTracked.filter(p=>now-p.seen<330);
+  hands.list=raw.map(h=>{
+    const cost=p=>Math.hypot(p.lm[0].x-h.lm[0].x,p.lm[0].y-h.lm[0].y)
+      +(p.label!==h.label&&p.score>.8&&h.score>.8 ? .14 : 0);
+    prev.sort((a,b)=>cost(a)-cost(b));
+    const near=prev.length&&cost(prev[0])<.25?prev.shift():null;
+    return Object.assign(analyseHand(h.lm,h.w,h.label,near),{score:h.score,seen:now,id:near?.id??++handSequence});
+  });
+  lastTracked=hands.list.concat(prev);
+  updateGestures(now);
+}
+
+/** 找出右手：兩隻手時取畫面右邊那隻；只有一隻時看標籤，位在右半邊也算 */
+function rightHand() {
+  const L = hands.list;
+  if (app.state === 'SEARCH' && L.length === 1) return L[0];
+  if (L.length === 2) return L[1];
+  return L[0] && (L[0].label === 'Right' || L[0].lm[0].x > 0.5) ? L[0] : null;
+}
+
+/** 由手勢驅動狀態機 */
+function updateGestures(now) {
+  if (choosing || !$('bar').hidden) return;
+  if (cloud?.held && hasCloud()) return updateHeld(now);
+  if (world.on && updateVee(now)) return;
+  if (app.state === 'DONE' && updateFist(now)) return;
+  if (hasCloud()) { if (!world.on) updateWalkHands(now); if(app.state==='DONE')updatePalmReset(now); return; }
+  if (app.state !== 'SEARCH' && app.state !== 'FRAMING') return;
+  if (now < app.cooldownUntil || !world.ready()) return;
+  if (!album && updateFraming(now)) { app.grabStart = 0; return; }
+  updateGrab(now);
+}
+
+/** 單手捏合 0.4 秒：抓取畫面中央 */
+function updateGrab(now) {
+  const h = app.grabStart ? hands.list.find(v=>v.id===app.grabId) : rightHand();
+  if (h?.pinch) {
+    if (app.needRelease) return;
+    if (!app.grabStart) { app.grabStart=now;app.grabId=h.id; }
+    app.grabLast = now; app.grabAt = h.pinchAt;
+    if (now - app.grabStart >= CFG.grabMs) {
+      app.grabStart = 0;
+      captureAndProject(centerBox(), {...app.grabAt,id:h.id});
+    }
+  } else if (now - app.grabLast > 180) {        // 容許短暫漏偵測
+    app.grabStart = 0;
+    app.needRelease = false;
   }
-  hud.textAlign='center';hud.font='13px system-ui';
-  const y=H*.085;
-  hud.fillStyle='#031324a8';hud.fillRect(E*.11,y-17,E*.78,42);
-  hud.fillStyle='#edfffa';hud.fillText(msg,E/2,y,E*.75);hud.font='11px system-ui';hud.fillStyle='#89ead9';
-  hud.fillText((aiText||(ai?'AI 待命':'亮度深度'))+' · '+gyro+(state==='open'?' · '+Math.round(walk*100)+'%':''),E/2,y+17,E*.75);
-  hud.restore()
- }
 }
-function frame(){
- if(!live)return;
- let t=now(),dt=clamp(t-last,0,.09);last=t;
- if(t-previous>.32){hands=[];pin=fist=-1}
- if(!demo)detect(t);approach(t);
- let f=1-Math.exp(-dt*7);
- yaw=mix(yaw,dx,f);pitch=mix(pitch,dy,f);
- walk=mix(walk,goal,1-Math.exp(-dt*3.3));
- $('walk').textContent=goal>.5?'退出':'走入';
- if(cloud)animate(t,dt);
- paint();stereo();overlay(t);requestAnimationFrame(frame);
+
+/** 雙手食指框選；回傳 true 表示框選進行中 */
+function updateFraming(now) {
+  const L = hands.list, two = L.length === 2;
+  // 觸發一：雙手捏合，使用捏合前 1 秒內的食指框
+  if (two && L.every(h => h.pinch) && app.lastOpen && now - app.lastOpen.t < 1000) {
+    startCountdown(app.lastOpen.box);
+    return true;
+  }
+  if (!two || !L.every(h => h.point)) {
+    if (app.state !== 'FRAMING') return false;
+    if (now - hands.lastSeen2 < 500) return true;   // 捏合過程中暫時保留選取框
+    app.box = app.dwellAnchor = null; setState('SEARCH');
+    return false;
+  }
+  hands.lastSeen2 = now;
+  const [a, b] = L.map(h => h.tip);
+  const box = { x0: clamp(Math.min(a.x, b.x), 0, 1), y0: clamp(Math.min(a.y, b.y), 0, 1),
+                x1: clamp(Math.max(a.x, b.x), 0, 1), y1: clamp(Math.max(a.y, b.y), 0, 1) };
+  app.box = box;
+  if (app.state === 'SEARCH') setState('FRAMING');
+  if (box.x1 - box.x0 < CFG.minBox || box.y1 - box.y0 < CFG.minBox) {
+    app.dwellAnchor = null; app.note = '框太小，請把雙手拉開到對角'; return true;
+  }
+  app.note = '';
+  app.lastOpen = { box, t: now };
+  // 觸發二：靜止 1.5 秒
+  const k = app.dwellAnchor;
+  const moved = !k || ['x0', 'y0', 'x1', 'y1'].some(p => Math.abs(k[p] - box[p]) > CFG.dwellMove);
+  if (moved) { app.dwellAnchor = box; app.dwellStart = now; }
+  else if (now - app.dwellStart >= CFG.dwellMs) startCountdown(box);
+  return true;
 }
-async function boot(test){
- $('go').disabled=$('demo').disabled=true;$('err').textContent='啟動中…';
- try{
-  demo=test;N=+$('quality').value;
-  if(!test){
-   if(!navigator.mediaDevices?.getUserMedia)throw Error('請用 HTTPS 網址開啟並允許相機');
-   sensors();fullscreen();
-   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
-   video.srcObject=stream;await video.play();source=video;
-  }else{source=landscape();track='點中央或按「擷取」';gyro='試玩';setAuto(false)}
-  await ready;
-  if(!window.THREE)throw Error('Three.js 載入失敗，請連網後重新整理');
-  renderer=new THREE.WebGLRenderer({canvas:$('gl'),alpha:true,antialias:false,powerPreference:'high-performance'});
-  renderer.autoClear=false;renderer.setClearColor(0,0);
-  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(FOV,1,.06,20);size();
-  addEventListener('resize',size);screen.orientation?.addEventListener('change',()=>{zero=null;ref=null});
-  live=true;$('gate').hidden=true;$('bar').hidden=false;
-  if(!test)setupHands();frame();
- }catch(e){
-  stream?.getTracks().forEach(t=>t.stop());$('err').textContent=e.name==='NotAllowedError'?'鏡頭權限遭拒，請允許相機或選無鏡頭試玩。':e.message;
-  $('go').disabled=$('demo').disabled=false;
- }
+
+/**
+ * 單手張開手掌靜止 1.5 秒：收回粒子。
+ * 捏合放開後手自然會張開，所以要先看到手離開或收起 0.3 秒，才開始接受這個手勢。
+ */
+function updatePalmReset(now) {
+  if (isMoving()) { app.palmStart = 0; return; }
+  const open = hands.list.filter(h => h.palmOpen && h.upright), pinching = hands.list.some(h => h.pinch);
+  if (pinching) { app.palmArmed = false; app.palmStart = 0; }   // 捏合放開後手會張開，不能誤判成收回
+  if (!app.palmArmed) {
+    if (open.length || pinching) app.palmClear = 0;
+    else if (!app.palmClear) app.palmClear = now;
+    else if (now - app.palmClear > 300) app.palmArmed = true;
+    return;
+  }
+  if (open.length !== 1 || hands.list.length!==1) { if (now - app.palmLast > 300) app.palmStart = 0; return; }
+  app.palmLast = now;
+  const c = open[0].center, k = app.palmAnchor;
+  if (!app.palmStart || Math.hypot(c.x - k.x, c.y - k.y) > CFG.palmMove) { app.palmStart = now; app.palmAnchor = c; }
+  else if (now - app.palmStart >= CFG.palmMs) resetScan('張掌');
 }
-const ready=load(CDN+'three@0.160.0/build/three.min.js').catch(()=>{});
-$('go').onclick=()=>boot(false);$('demo').onclick=()=>boot(true);
-</script></body></html>
+
+/** 比 V 停住 1 秒：開始校正走動；走 1 公尺停下後再比一次：完成。校正途中不接受其他手勢 */
+function updateVee(now) {
+  const h = !['SEARCH', 'DONE'].includes(app.state) || isMoving() ? null : hands.list.find(h => h.vee && h.palm > 0.1 && h.score > 0.8);
+  if (!h) {
+    if (now - app.veeLast > 300) { app.veeStart = 0; app.veeArmed = true; }      // 手要先放下，下一次才算數
+    return !!calib.from || !!app.veeStart;
+  }
+  app.veeLast = now; app.veeAt = h.center;
+  app.palmStart = app.fistStart = app.grabStart = 0; app.palmArmed = false;
+  if (!app.veeArmed) return true;
+  if (!app.veeStart || Math.hypot(h.center.x - app.veeFrom.x, h.center.y - app.veeFrom.y) > 0.12) { app.veeStart = now; app.veeFrom = h.center; }
+  if (now - app.veeStart >= CFG.veeMs) { app.veeStart = 0; app.veeArmed = false; toggleCalib(); }
+  return true;
+}
+/** 場景展開後握拳 1 秒：把整個場景收成一顆光點握在手裡，張開手才在新位置展開 */
+function updateFist(now) {
+  const h = isMoving() ? null : hands.list.find(h => h.fist && h.palm > 0.12 && h.score > 0.8);   // 走動時不接受，避免誤觸
+  if (!h) { if (now - app.fistLast > 250) app.fistStart = 0; return !!app.fistStart; }
+  if (app.fistId!==h.id){app.fistId=h.id;app.fistStart=0}
+  if (!app.fistStart || Math.hypot(h.center.x - app.fistFrom.x, h.center.y - app.fistFrom.y) > 0.12) { app.fistStart = now; app.fistFrom = h.center; }   // 拳頭要停住，路過或誤認的不算
+  app.fistLast = now; app.fistAt = h.center;
+  app.palmStart = 0; app.palmArmed = false;
+  if (now - app.fistStart >= CFG.fistMs) { app.fistStart = 0; holdScene({...h.center,id:h.id}); }
+  return true;
+}
+function holdScene(at) {
+  cloud.held = { id:at.id, fist: true, x: at.x, y: at.y, sx: at.x, sy: at.y, at: now0() - 600, seen: now0(), openAt: 0, lost: false };
+  diag.grabs++;
+  setState('HELD', app.note);
+}
+const now0 = () => performance.now();
+
+/** 光點握在手上時（捏合或握拳）：跟著手移動，手張開才釋放 */
+function updateHeld(now) {
+  const held = cloud.held, at = h => held.fist ? h.center : h.pinchAt, away = h => Math.hypot(at(h).x - held.x, at(h).y - held.y);
+  let h=hands.list.find(v=>v.id===held.id && away(v)<.45);
+  if(!h&&now-held.seen>320){
+    const candidates=hands.list.filter(v=>(held.fist?v.fist:v.pinch)&&away(v)<.22);
+    if(candidates.length===1){ h=candidates[0];held.id=h.id }
+  }
+  held.lost = !h && now - held.seen > 500;
+  if (h) {
+    if (now-held.seen>500 && !(held.fist?h.fist:h.pinch)) { held.lost=true; held.openAt=0; return; }
+    held.seen = now;
+    if (held.fist ? h.fist : h.pinch) { held.x = at(h).x; held.y = at(h).y; held.openAt = 0; }
+    else if (held.fist ? !h.palmOpen : (h.fist || h.gap < CFG.pinchOff)) held.openAt=0;
+    else if (!held.openAt) held.openAt = now;
+    else if (now - held.openAt > 150) releaseHeld();            // 連續看到張開才算放開，避免短暫誤判
+  } else held.openAt = 0; // 遺失追蹤不等於放手。必須重新看見同一隻手張開。
+}
+/** 釋放光球；若仍在計算景深，保留當下的位置直到計算完成。 */
+function releaseHeld(stay) {
+  if (cloud.form > 0.02 || !cloud.held || !hasCloud()) return;                                // 還在收成光點，下一次偵測再放
+  const { held } = cloud;
+  cloud.held = null;
+  cloud.from = cloud.scatter = 0;
+  app.palmArmed = false; app.palmClear = app.palmStart = 0;     // 放開後手是張開的，不能誤判成收回
+  if (!stay) { resetWalk(); placeStand(camAt(held.sx, held.sy)); }   // 場景朝手指所指的方向展開
+  if (app.state === 'HELD') { buildScene(); setState('EXPAND', app.note); }
+}
+
+/** 以看得見的單眼畫面為準，取中央區域 */
+function centerBox() {
+  if (album) {
+    const k=CFG.grabBox / coverScale()*Math.min(view.eyeW/album.width,view.H/album.height);
+    const w=k*album.width/video.videoWidth/2,h=k*album.height/video.videoHeight/2;
+    return {x0:.5-w,y0:.5-h,x1:.5+w,y1:.5+h};
+  }
+  const s = coverScale(), hw = view.eyeW / (video.videoWidth * s) * CFG.grabBox / 2, hh = view.H / (video.videoHeight * s) * CFG.grabBox / 2;
+  return { x0: .5 - hw, y0: .5 - hh, x1: .5 + hw, y1: .5 + hh };
+}
+
+function startCountdown(box) {
+  app.box = box;
+  app.countStart = performance.now();
+  setState('COUNTDOWN');
+}
+
+/* =====================================================================
+ * 5. 擷取與深度計算
+ * ===================================================================== */
+function capture(box) {
+  if (album) return album; // 直接使用原圖，不拍入鏡頭中的手
+  const vw = video.videoWidth, vh = video.videoHeight;
+  // 往內縮一點，減少拍到指尖
+  const px = (box.x1 - box.x0) * 0.02, py = (box.y1 - box.y0) * 0.02;
+  const sx = (box.x0 + px) * vw, sy = (box.y0 + py) * vh;
+  const sw = (box.x1 - box.x0 - 2 * px) * vw, sh = (box.y1 - box.y0 - 2 * py) * vh;
+  const k = Math.min(1, CFG.captureMax / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(sw * k)); c.height = Math.max(2, Math.round(sh * k));
+  c.getContext('2d', { willReadFrequently: true }).drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+let skipAI = null;   // 運算途中切到 Mock 時呼叫，立即結束等待
+/** box：擷取範圍；pullAt：捏合點，粒子會被拉向這裡（影片正規化座標） */
+async function captureAndProject(box, pullAt) {
+  const id = ++app.jobId;
+  const photo = capture(box);
+  app.box = null;
+  app.palmArmed = false; app.palmClear = app.palmStart = 0;
+  createCloud(photo, box, pullAt);      // 粒子先貼在原照片位置，等待深度時微微鬆開
+  setState('COMPUTING');
+  const started = performance.now();
+  let depth = null, reason = '';
+  if (app.useAI) {
+    let timer;
+    try {
+      depth = await Promise.race([
+        estimateDepthAI(photo),
+        new Promise((_, no) => { timer = setTimeout(() => no(new Error('運算逾時')), CFG.aiTimeout); }),
+        new Promise((_, no) => { skipAI = () => no(new Error('手動切換')); }),
+      ]);
+    } catch (e) {
+      console.warn('AI 景深失敗，改用亮度', e);
+      reason = '已改用亮度深度。AI 失敗原因：' + String(e?.message || e).slice(-90);
+    }
+    clearTimeout(timer);
+  }
+  // 至少停留一下，讓人看清楚照片化成粒子
+  await new Promise(r => setTimeout(r, Math.max(0, 500 - (performance.now() - started))));
+  if (id !== app.jobId) return;         // 期間已重置，丟棄結果
+  skipAI = null;
+  app.resultMode = depth ? 'AI 景深' : 'Mock 亮度';
+  cloud.depth = depthGrid(depth || luminance(photo), cloud.nx, cloud.ny, !depth);
+  if (cloud.held) return setState('HELD', reason);              // 還捏著：等放開手指再展開
+  buildScene();
+  setState('EXPAND', reason);
+}
+
+/** Mock：以亮度當深度（亮 = 近） */
+function luminance(photo) {
+  const { width, height } = photo;
+  const p = photo.getContext('2d').getImageData(0, 0, width, height).data;
+  const data = new Float32Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+  return { data, width, height };
+}
+
+/** 把深度縮放到粒子格點，模糊後正規化成 0~1（1 = 近） */
+function depthGrid({ data, width, height }, w, h, isMock) {
+  // 區域平均縮小
+  let d = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const xa = Math.floor(x * width / w), xb = Math.max(xa + 1, Math.floor((x + 1) * width / w));
+    const ya = Math.floor(y * height / h), yb = Math.max(ya + 1, Math.floor((y + 1) * height / h));
+    let s = 0;
+    for (let j = ya; j < yb; j++) for (let i = xa; i < xb; i++) s += data[j * width + i];
+    d[y * w + x] = s / ((xb - xa) * (yb - ya));
+  }
+  // 亮度雜訊多，要糊得比較重；AI 深度保持銳利，前後景才分得開
+  if (isMock) { const r = Math.max(2, Math.round(Math.max(w, h) * 0.02)); d = boxBlur(boxBlur(d, w, h, r), w, h, r); }
+  // 用 2%~98% 百分位正規化，避免少數極端值壓縮整體深度
+  const sorted = Float32Array.from(d).sort();
+  const lo = sorted[Math.floor(sorted.length * 0.02)], hi = sorted[Math.floor(sorted.length * 0.98)];
+  const range = Math.max(hi - lo, 1e-6);
+  return d.map(v => clamp((v - lo) / range, 0, 1));
+}
+
+function boxBlur(src, w, h, r) {
+  const pass = (s, n, m, at) => {       // n：每行長度，m：行數
+    const o = new Float32Array(s.length);
+    for (let j = 0; j < m; j++) {
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += s[at(clamp(i, 0, n - 1), j)];
+      for (let i = 0; i < n; i++) {
+        o[at(i, j)] = sum / (2 * r + 1);
+        sum += s[at(Math.min(i + r + 1, n - 1), j)] - s[at(Math.max(i - r, 0), j)];
+      }
+    }
+    return o;
+  };
+  return pass(pass(src, w, h, (i, j) => j * w + i), h, w, (i, j) => i * w + j);
+}
+
+/* ---------------------------------------------------------------------
+ * Transformers.js 放在 Web Worker 執行，運算時鏡頭畫面不會凍結。
+ * 手機的支援程度差很多，所以準備三種執行方式依序嘗試。
+ * 每種都用全新的 Worker：執行庫初始化失敗過一次，在同一個 Worker 內就無法再啟動。
+ * ------------------------------------------------------------------- */
+const CAP_LITE = `
+const grab = async url => { const r = await fetch(url); if (!r.ok) throw new Error('下載失敗 ' + r.status); return r; };
+const blobURL = (data, type) => URL.createObjectURL(new Blob([data], { type }));
+async function capLite(base, pages) {           // 輕量引擎：上限寫在 wasm 的 memory 區段（編號 5）
+  const b = new Uint8Array(await (await grab(base + 'ort-wasm-simd.wasm')).arrayBuffer());
+  let i = 8;
+  const leb = () => { let r = 0, k = 0, x; do { x = b[i++]; r += (x & 127) * 2 ** k; k += 7; } while (x > 127); return r; };
+  while (i < b.length) {
+    const id = b[i++], size = leb(), end = i + size;
+    if (id === 5) {
+      leb(); const hasMax = b[i++] & 1; leb();
+      // 65536 佔 3 個位元組，以相同長度寫入新上限，檔案其他位置不變
+      if (!hasMax || b[i] !== 0x80 || b[i + 1] !== 0x80 || b[i + 2] !== 4) break;
+      b[i] = pages & 127 | 128; b[i + 1] = pages >> 7 & 127 | 128; b[i + 2] = pages >> 14;
+      return { 'ort-wasm-simd.wasm': blobURL(b, 'application/wasm') };
+    }
+    i = end;
+  }
+  throw new Error('無法調整記憶體上限');
+}`;
+const workerSource = `
+let pipe = null, T = null;
+const files = {};
+/* 執行庫預設向系統預留 4 GB（65536 頁，每頁 64 KB）記憶體，iPhone 會直接回報 Out of memory。
+ * 以下兩個函式把上限改成模型實際需要的大小。 */
+async function capThreaded(base, pages) {       // 新版引擎：記憶體由 JS 建立，改 JS 的上限
+  const src = await (await grab(base + 'ort-wasm-simd-threaded.jsep.mjs')).text();
+  const out = src.replace(/maximum:\s*65536/g, 'maximum:' + pages);
+  if (out === src) throw new Error('無法調整記憶體上限');
+  return { mjs: blobURL(out, 'text/javascript'), wasm: base + 'ort-wasm-simd-threaded.jsep.wasm' };
+}
+${CAP_LITE}
+async function load(cfg) {
+  T = await import(cfg.url);
+  T.env.allowLocalModels = false;
+  const wasm = T.env.backends.onnx.wasm;
+  wasm.numThreads = 1;                      // GitHub Pages 無法使用多執行緒
+  wasm.wasmPaths = await (cfg.lite ? capLite : capThreaded)(cfg.url + '/dist/', cfg.pages);
+  if (cfg.device === 'webgpu') {
+    const a = await navigator.gpu?.requestAdapter();
+    if (!a) throw new Error('沒有 WebGPU');
+    if (!a.features.has('shader-f16')) throw new Error('WebGPU 不支援 fp16');
+  }
+  const options = cfg.lite ? { quantized: true } : { device: cfg.device, dtype: cfg.device === 'webgpu' ? 'fp16' : 'q8' };
+  options.progress_callback = p => {
+    if (p.status !== 'progress' || !p.total) return;
+    files[p.file] = [p.loaded, p.total];
+    const v = Object.values(files);
+    postMessage({ type: 'progress', loaded: v.reduce((s, x) => s + x[0], 0), total: v.reduce((s, x) => s + x[1], 0) });
+  };
+  pipe = await T.pipeline('depth-estimation', cfg.model, options);
+  // 降低輸入解析度以加快速度、減少記憶體
+  const ip = pipe.processor.image_processor || pipe.processor.feature_extractor || pipe.processor;
+  if (ip && ip.size) ip.size = { width: cfg.input, height: cfg.input };
+}
+async function run(m) {
+  const img = new T.RawImage(new Uint8ClampedArray(m.data), m.width, m.height, 4);
+  const { predicted_depth: p } = await pipe(img);
+  const [height, width] = p.dims.slice(-2);
+  const data = Float32Array.from(p.data);
+  let lo = Infinity, hi = -Infinity;
+  for (const v of data) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!(hi - lo > 1e-6) || !isFinite(hi - lo) || data.some(Number.isNaN)) throw new Error('模型輸出異常');
+  return { data, width, height };
+}
+// 逐一處理訊息，避免同一個模型同時執行兩次推論
+let queue = Promise.resolve();
+onmessage = ({ data }) => { queue = queue.then(() => handle(data)); };
+async function handle(m) {
+  try {
+    if (m.type === 'load') { await load(m.cfg); return postMessage({ type: 'ready' }); }
+    const out = await run(m);
+    postMessage({ type: 'result', id: m.id, ...out }, [out.data.buffer]);
+  } catch (e) { postMessage({ type: 'error', message: String(e?.message || e) }); }
+}`;
+
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const AI_WAYS = {
+  lite: { name: '輕量 WASM', url: URLS.transformersLite, lite: true },
+  mini: { name: '最小記憶體 WASM', url: URLS.transformersLite, lite: true, pages: 2048, input: 308 },
+  gpu: { name: 'WebGPU', url: URLS.transformers, device: 'webgpu' },
+  wasm: { name: 'WASM', url: URLS.transformers, device: 'wasm' },
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
+};
+const ai = { worker: null, ready: null, way: '', ways: [], errors: [], progress: '', seq: 0, call: null };
+
+// 正常離開或重新整理時清除記號；只有被系統強制關閉才會留下
+addEventListener('pagehide', () => store.set('vrg3d-ai2-trying', null));
+
+/** 決定嘗試順序：上次成功的優先；上次載入到一半頁面就被系統關掉的，這次跳過 */
+function planAI() {
+  const order = isIOS ? ['lite', 'mini', 'gpu', 'wasm'] : ['gpu', 'wasm', 'lite'];
+  const good = store.get('vrg3d-ai2-ok'), crashed = store.get('vrg3d-ai2-trying');
+  ai.errors = [];
+  ai.ways = order.filter(w => w !== crashed).sort((a, b) => (b === good) - (a === good));
+  if (crashed && AI_WAYS[crashed]) ai.errors.push(AI_WAYS[crashed].name + '：上次造成頁面中斷');
+  store.set('vrg3d-ai2-trying', null);
+}
+
+/** 啟動一種執行方式，失敗就換下一種；全部失敗時丟出每一種的原因 */
+function loadAI() {
+  if (ai.ready) return ai.ready;
+  planAI();
+  ai.ready = (async () => {
+    while (ai.ways.length) {
+      ai.way = ai.ways[0];
+      try { await startWorker(ai.way); return; }
+      catch (e) { dropWay(e); }
+    }
+    throw allFailed();
+  })();
+  ai.ready.catch(() => {});
+  return ai.ready;
+}
+function allFailed() { ai.progress = 'AI 無法使用：' + ai.errors.at(-1); return new Error(ai.errors.join('；')); }
+function dropWay(e) {
+  const msg = AI_WAYS[ai.way].name + '：' + String(e?.message || e).slice(0, 90);
+  console.error('AI 執行方式失敗，換下一種', msg);
+  ai.errors.push(msg);
+  ai.ways.shift();
+  ai.worker?.terminate(); ai.worker = null;
+  store.set('vrg3d-ai2-trying', null);
+  if (store.get('vrg3d-ai2-ok') === ai.way) store.set('vrg3d-ai2-ok', null);
+}
+
+function startWorker(way) {
+  store.set('vrg3d-ai2-trying', way);
+  ai.progress = `載入 AI 模型中（${AI_WAYS[way].name}）`;
+  const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+  const w = ai.worker = new Worker(url, { type: 'module' });
+  return ask(w, { type: 'load', cfg: { pages: CFG.aiPages, input: CFG.depthInput, ...AI_WAYS[way], model: CFG.depthModel } }).then(() => {
+    URL.revokeObjectURL(url);
+    store.set('vrg3d-ai2-trying', null);
+    ai.progress = '';
+    console.log('AI 就緒，後端：' + AI_WAYS[way].name);
+  });
+}
+
+/** 送出一個工作並等待結果；超過 60 秒沒有任何進展就視為卡住 */
+function ask(w, msg, transfer = []) {
+  return new Promise((ok, no) => {
+    let timer;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => no(new Error('60 秒沒有回應')), 60000); };
+    alive();
+    w.onmessage = ({ data: m }) => {
+      alive();
+      if (m.type === 'progress') {
+        if (m.total < 1e6) return;        // 只有小型設定檔時不顯示進度
+        ai.progress = m.loaded < m.total ? `下載模型 ${Math.round(m.loaded / m.total * 100)}%（${(m.loaded / 1e6).toFixed(0)}/${(m.total / 1e6).toFixed(0)} MB）` : '模型下載完成，初始化中';
+        return;
+      }
+      clearTimeout(timer);
+      m.type === 'error' ? no(new Error(m.message)) : ok(m);
+    };
+    w.onerror = e => { clearTimeout(timer); no(new Error(e.message || 'Worker 無法啟動或記憶體不足')); };
+    w.postMessage(msg, transfer);
+  });
+}
+
+/** 估算深度；推論失敗時換下一種執行方式再算一次 */
+let aiQueue = Promise.resolve();
+function estimateDepthAI(photo) {
+  const job = aiQueue.then(async () => {
+    const { width, height } = photo;
+    await loadAI();
+    while (ai.ways.length) {
+      try {
+        if (!ai.worker) { ai.way = ai.ways[0]; await startWorker(ai.way); }
+        const data = photo.getContext('2d').getImageData(0, 0, width, height).data.buffer;
+        const out = await ask(ai.worker, { type: 'run', data, width, height }, [data]);
+        store.set('vrg3d-ai2-ok', ai.way);
+        return out;
+      } catch (e) { dropWay(e); }
+    }
+    throw allFailed();
+  });
+  aiQueue = job.catch(() => {});
+  return job;
+}
+
+/* =====================================================================
+ * 5.4 AI 補側面（選用）
+ *   照片只拍到正面，從旁邊看會有空洞。作法：
+ *   (1) 把粒子場景從左、右側面各「拍」一張，得到有空洞的圖
+ *   (2) MI-GAN 依周圍內容把空洞畫滿
+ *   (3) 對補好的圖再算一次景深，與已知部分對齊
+ *   (4) 把新畫出來的部分換算成真實座標的粒子，加入場景
+ *   全部在手機上執行，照片不會上傳。離原照片太遠的部分 AI 容易亂畫，所以只取靠近已知內容的範圍。
+ * ===================================================================== */
+const fillSource = `
+${CAP_LITE}
+const N = 512, TAN = 0.65, REACH = 70;       // 側面圖的邊長、視角、最多補到離已知內容幾個像素
+let session = null, S = null, V = null;
+async function load(m) {
+  importScripts(m.ort + 'ort.min.js');
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = await capLite(m.ort, m.pages);
+  let r; const cache = await self.caches?.open('vrg-models').catch(() => null);
+  r = await cache?.match(m.model);
+  if (!r) { r = await grab(m.model); await cache?.put(m.model, r.clone()).catch(() => {}); }
+  session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'] });
+}
+/** 收下場景粒子，先去掉前後景交界處懸空的雜點 */
+function start(m) {
+  const { nx, ny, zs } = m, keep = [];
+  for (let y = 0, i = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) {
+    let lo = 1e9, hi = 0;
+    for (let b = Math.max(0, y - 1); b <= Math.min(ny - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(nx - 1, x + 1); a++) { const z = zs[b * nx + a]; if (z < lo) lo = z; if (z > hi) hi = z; }
+    if (zs[i] < lo * 1.12 || zs[i] > hi / 1.12) keep.push(i);
+  }
+  const pts = new Float32Array(keep.length * 4), col = new Uint8Array(keep.length * 3);
+  keep.forEach((i, k) => { for (let c = 0; c < 3; c++) { pts[k * 4 + c] = m.world[i * 3 + c]; col[k * 3 + c] = m.color[i * 3 + c]; } pts[k * 4 + 3] = m.gap[i]; });
+  S = { ...m, parts: [{ pts, col }] };
+}
+/** 從側面看場景：回傳補好洞的圖 */
+async function view(yaw) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), P = S.pivot, ex = sn * P, ez = -P + cs * P, eye = S.eye;
+  const Z = new Float32Array(N * N).fill(1e9), I = new Uint8Array(N * N * 3);
+  for (const { pts, col } of S.parts) for (let k = 0, n = pts.length / 4; k < n; k++) {
+    const dx = pts[k * 4] - ex, dy = pts[k * 4 + 1] - eye, dz = pts[k * 4 + 2] - ez;
+    const x = cs * dx - sn * dz, z = -(sn * dx + cs * dz);
+    if (z < 0.15) continue;
+    const u = (x / z / TAN + 1) / 2 * N, v = (1 - dy / z / TAN) / 2 * N, r = Math.min(9, Math.max(0.7, pts[k * 4 + 3] * 1.6 / z / TAN * N / 4));
+    const x0 = Math.max(0, Math.round(u - r)), x1 = Math.min(N - 1, Math.round(u + r)), y1 = Math.min(N - 1, Math.round(v + r));
+    for (let b = Math.max(0, Math.round(v - r)); b <= y1; b++) for (let a = x0; a <= x1; a++) {
+      const j = b * N + a;
+      if (z < Z[j]) { Z[j] = z; I[j * 3] = col[k * 3]; I[j * 3 + 1] = col[k * 3 + 1]; I[j * 3 + 2] = col[k * 3 + 2]; }
+    }
+  }
+  // 已知區域：去掉零星小塊，再往內縮 2 像素，避免邊緣雜色被 AI 當成內容
+  let known = Uint8Array.from(Z, z => z < 1e8 ? 1 : 0);
+  const seen = new Uint8Array(N * N), stack = [];
+  for (let i = 0; i < N * N; i++) if (known[i] && !seen[i]) {
+    const blob = [i]; seen[i] = 1; stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(), x = j % N;
+      for (const q of [x > 0 ? j - 1 : -1, x < N - 1 ? j + 1 : -1, j - N, j + N]) if (q >= 0 && q < N * N && known[q] && !seen[q]) { seen[q] = 1; stack.push(q); blob.push(q); }
+    }
+    if (blob.length < 400) for (const j of blob) known[j] = 0;
+  }
+  for (let t = 0; t < 2; t++) {
+    const k = known.slice();
+    for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++)
+      if (known[i] && ((x > 0 && !known[i - 1]) || (x < N - 1 && !known[i + 1]) || (y > 0 && !known[i - N]) || (y < N - 1 && !known[i + N]))) k[i] = 0;
+    known = k;
+  }
+  if (known.reduce((a, b) => a + b, 0) < N * N * 0.08) throw new Error('側面可用的內容太少');
+  const chw = new Uint8Array(N * N * 3), mask = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) { mask[i] = known[i] * 255; for (let c = 0; c < 3; c++) chw[c * N * N + i] = I[i * 3 + c]; }
+  const out = (await session.run({ image: new ort.Tensor('uint8', chw, [1, 3, N, N]), mask: new ort.Tensor('uint8', mask, [1, 1, N, N]) })).result.data;
+  const rgba = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < N * N; i++) { for (let c = 0; c < 3; c++) rgba[i * 4 + c] = out[c * N * N + i]; rgba[i * 4 + 3] = 255; }
+  V = { cs, sn, ex, ez, Z, known, rgba };
+  return { type: 'view', rgba: rgba.slice(), size: N };
+}
+function blur(a, r) {
+  const o = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) { let s = 0; for (let x = -r; x <= r; x++) s += a[y * N + Math.min(N - 1, Math.max(0, x))]; for (let x = 0; x < N; x++) { o[y * N + x] = s / (2 * r + 1); s += a[y * N + Math.min(N - 1, x + r + 1)] - a[y * N + Math.max(0, x - r)]; } }
+  const p = new Float32Array(N * N);
+  for (let x = 0; x < N; x++) { let s = 0; for (let y = -r; y <= r; y++) s += o[Math.min(N - 1, Math.max(0, y)) * N + x]; for (let y = 0; y < N; y++) { p[y * N + x] = s / (2 * r + 1); s += o[Math.min(N - 1, y + r + 1) * N + x] - o[Math.max(0, y - r) * N + x]; } }
+  return p;
+}
+/** 用補好的圖的景深，把新畫出來的像素變成粒子 */
+function lift({ depth, width, height }) {
+  const { cs, sn, ex, ez, Z, known, rgba } = V, d = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {          // 雙線性放大到 N
+    const fx = Math.min(width - 1.001, Math.max(0, (x + 0.5) / N * width - 0.5)), fy = Math.min(height - 1.001, Math.max(0, (y + 0.5) / N * height - 0.5));
+    const a = fx | 0, b = fy | 0, p = fx - a, q = fy - b, i = b * width + a;
+    d[y * N + x] = (depth[i] * (1 - p) + depth[i + 1] * p) * (1 - q) + (depth[i + width] * (1 - p) + depth[i + width + 1] * p) * q;
+  }
+  // 模型輸出只有相對值：以已知像素做穩健線性擬合，換成真實距離的倒數
+  const X = [], Y = [];
+  for (let i = 0; i < N * N; i += 7) if (known[i]) { X.push(d[i]); Y.push(1 / Z[i]); }
+  let W = new Float32Array(X.length).fill(1), a = 0, b = 0;
+  for (let t = 0; t < 5; t++) {
+    let sw = 0, sx = 0, sy = 0, xx = 0, xy = 0;
+    for (let i = 0; i < X.length; i++) { const w = W[i]; sw += w; sx += w * X[i]; sy += w * Y[i]; xx += w * X[i] * X[i]; xy += w * X[i] * Y[i]; }
+    a = (sw * xy - sx * sy) / (sw * xx - sx * sx || 1e-9); b = (sy - a * sx) / sw;
+    const e = X.map((x, i) => Math.abs(a * x + b - Y[i])), med = e.slice().sort((p, q) => p - q)[e.length >> 1] + 1e-6;
+    W = Float32Array.from(e, v => 1 / (1 + (v / med) ** 2) ** 2);
+  }
+  // 每個空洞像素找最近的已知像素（兩次掃描），把該處的誤差平滑帶進來，接縫才不會斷開
+  const src = new Int32Array(N * N).fill(-1);
+  for (let i = 0; i < N * N; i++) if (known[i]) src[i] = i;
+  const dist2 = (i, j) => { const x = i % N - j % N, y = (i / N | 0) - (j / N | 0); return x * x + y * y; };
+  const relax = (i, j) => { if (src[j] >= 0 && (src[i] < 0 || dist2(i, src[j]) < dist2(i, src[i]))) src[i] = src[j]; };
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) { if (x) relax(i, i - 1); if (y) { relax(i, i - N); if (x) relax(i, i - N - 1); if (x < N - 1) relax(i, i - N + 1); } }
+  for (let y = N - 1, i = N * N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--, i--) { if (x < N - 1) relax(i, i + 1); if (y < N - 1) { relax(i, i + N); if (x) relax(i, i + N - 1); if (x < N - 1) relax(i, i + N + 1); } }
+  let err = Float32Array.from(src, j => 1 / Z[j] - (a * d[j] + b));
+  err = blur(blur(err, 5), 5);
+  const pts = [], col = [], { step, nx, ny, zs, tx, ty, eye } = S;
+  for (let y = 0; y < N; y += step) for (let x = 0; x < N; x += step) {
+    const i = y * N + x; if (known[i]) continue;
+    const far = Math.sqrt(dist2(i, src[i]));
+    let z = 1 / Math.min(1 / 0.35, Math.max(1 / 14, a * d[i] + b + err[i] * Math.exp(-far / 40)));
+    const vx = ((x + 0.5) / N * 2 - 1) * TAN, vy = (1 - (y + 0.5) / N * 2) * TAN;
+    if (vy < 0) z = Math.min(z, eye / -vy);                         // 不低於地板
+    const wx = cs * vx * z - sn * z + ex, wz = -sn * vx * z - cs * z + ez, wy = vy * z + eye;
+    // 正面看時不能擋住照片原本的內容
+    if (wz < -0.1) {
+      const u = Math.floor((wx / -wz / tx + 1) / 2 * nx), v = Math.floor((1 - (wy - eye) / -wz / ty) / 2 * ny);
+      const inside = u >= 0 && v >= 0 && u < nx && v < ny;
+      if (inside && -wz < zs[v * nx + u] * 1.03) continue;
+      // 物體正後方的空洞四周都是已知內容，可以補滿；照片範圍外只補靠近的部分
+      if (far > (inside ? REACH * 3 : REACH * (0.75 + 0.25 * Math.random()))) continue;
+    } else continue;
+    pts.push(wx, wy, wz, 2 * TAN / N * step * z); col.push(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+  }
+  const part = { pts: Float32Array.from(pts), col: Uint8Array.from(col) };
+  S.parts.push(part);
+  return { type: 'part', pts: part.pts.slice(), col: part.col.slice() };
+}
+onmessage = async ({ data: m }) => {
+  try {
+    if (m.type === 'load') {
+      const beat = setInterval(() => postMessage({ type: 'progress', total: 0 }), 5000);   // 下載較久時回報仍在進行
+      try { await load(m); } finally { clearInterval(beat); }
+      postMessage({ type: 'ready' });
+    }
+    else if (m.type === 'start') { start(m); postMessage({ type: 'ready' }); }
+    else if (m.type === 'view') postMessage(await view(m.yaw));
+    else postMessage(lift(m));
+  } catch (e) { postMessage({ type: 'error', message: String(e?.message || e) }); }
+};`;
+
+const fill = { job: 0, worker: null, busy: false, note: '', until: 0, error: '' };
+function stopFill() { fill.worker?.terminate(); fill.worker = null; fill.busy = false; store.set('vrg3d-filling', null); }
+/** 場景展開後在背景補側面，補好一側就先加進場景 */
+async function generateSides(force) {
+  if (!settings.fill || !cloud?.base || app.state !== 'DONE') return;
+  if (!app.useAI) { fill.note = 'AI 補側面需要切換到 AI 模式'; fill.until = performance.now() + 4000; return; }
+  if (!force && ((fill.busy && fill.cloud === cloud) || cloud.sides?.parts.length === 2)) return;   // 只是換位置，沿用已補好的側面
+  const id = ++fill.job, c = fill.cloud = cloud, alive = () => id === fill.job && cloud === c;
+  stopFill();
+  fill.busy = true; fill.error = '';
+  store.set('vrg3d-filling', '1');                              // 若頁面因記憶體不足被關閉，下次會自動關掉此功能
+  try {
+    const url = URL.createObjectURL(new Blob([fillSource], { type: 'text/javascript' })), w = fill.worker = new Worker(url);
+    fill.note = 'AI 補側面：準備模型（首次需下載約 40 MB）';
+    await ask(w, { type: 'load', ort: URLS.ortLite, model: URLS.inpaint, pages: 8192 });
+    URL.revokeObjectURL(url);
+    if (!alive()) return;
+    c.sides = null;
+    const { zs, world, color, gap, tx, ty, main, S, eye } = c.base;
+    await ask(w, { type: 'start', nx: c.nx, ny: c.ny, zs, world, color, gap, tx, ty, eye, pivot: main * 0.8, step: quality().step });
+    const parts = [];
+    for (const [k, yaw] of [-0.45, 0.45].entries()) {
+      fill.note = `AI 補側面：${k ? '右' : '左'}側生成中（${k + 1}/2）`;
+      const v = await ask(w, { type: 'view', yaw });
+      if (!alive()) return;
+      const cv = document.createElement('canvas'); cv.width = cv.height = v.size;
+      cv.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(v.rgba, v.size, v.size), 0, 0);
+      const depth = await estimateDepthAI(cv);
+      if (!alive()) return;
+      const part = await ask(w, { type: 'lift', depth: depth.data, width: depth.width, height: depth.height });
+      if (!alive()) return;
+      parts.push(part);
+      c.sides = { parts, S, eye };
+      c.fresh = part.col.length / 3; c.freshAt = performance.now();   // 只有新的這一側淡入
+      buildScene();
+    }
+    fill.note = `側面已補上（新增 ${(parts.reduce((n, p) => n + p.col.length / 3, 0) / 1000).toFixed(0)} 千顆粒子）`;
+  } catch (e) {
+    if (!alive()) return;
+    console.warn('AI 補側面失敗', e);
+    fill.error = String(e?.message || e).slice(0, 120);
+    fill.note = 'AI 補側面失敗，保留原場景';
+  } finally {
+    if (id === fill.job) { stopFill(); fill.until = performance.now() + 4000; }
+  }
+}
+
+/* =====================================================================
+ * 5.5 現實空間定位（8th Wall SLAM）
+ *     引擎從鏡頭畫面與動作感測，算出手機在房間裡的真實位置（公尺）與方向。
+ *     場景固定在房間座標，走動、蹲下、轉頭都是真實視角變化。
+ * ===================================================================== */
+const world = {
+  speed: 0,
+  on: false,             // 正在使用空間定位
+  status: '', reason: '',
+  pos: null, quat: null, // 引擎算出的相機姿態，y = 0 為地板
+  focal: 0,              // 影片焦距（像素），讓虛擬相機的視角與真實鏡頭一致
+  texture: null,         // 與姿態同一時刻的鏡頭畫面，避免虛實畫面不同步
+  firstAt: 0,
+  /** 已取得可靠位置才允許擷取；15 秒仍未達正常狀態就放行，避免卡住 */
+  ready() { return !this.on || this.status === 'NORMAL' || (this.firstAt > 0 && performance.now() - this.firstAt > 15000); },
+};
+
+/* 定位引擎偶爾會瞬間跳位（重新校正比例、重新定位）。人不可能在一幀內移動那麼遠，
+ * 所以把跳動量記成補償值扣掉，場景就會留在原本的相對位置，不會突然飛走。 */
+const stab = { p: null, q: null, t: 0, off: null, yaw: 0, out: null, limited: false, gain: 1 };   // gain：引擎距離 → 真實公尺的比例
+/* 用動作感測器判斷手機是否真的靜止。走路、彎腰一定會產生加速度；
+ * 感測器說沒動、定位卻說在移動，就是定位漂移，可以放心扣掉。沒有感測器資料時一律照引擎的位置走。 */
+const imu = {
+  peak: false, high: false, at: 0, level: 9, base: 9.8, since: 0,
+  feed(e, now) {
+    const a = e.acceleration, g = e.accelerationIncludingGravity, dt = clamp(now - this.at, 1, 200);
+    let v;
+    if (a && a.x !== null && a.x !== undefined) v = Math.hypot(a.x, a.y, a.z);
+    else if (g && g.x !== null) { const m = Math.hypot(g.x, g.y, g.z); this.base += (m - this.base) * (1 - Math.exp(-dt / 1000)); v = Math.abs(m - this.base) * 1.5; }
+    else return;
+    if (v > 0.9 && !this.high) this.peak = true;                                    // 每踏一步會有一次高峰
+    this.high = v > 0.9 || (this.high && v > 0.4);
+    this.level = Math.max(v, this.level * Math.exp(-dt / 400)); this.at = now;      // 保留最近的峰值，兩步之間不會被當成靜止
+    if (this.level > CFG.stillAccel) this.since = 0; else if (!this.since) this.since = now;
+  },
+  still(now) { return now - this.at < 250 && this.since > 0 && now - this.since > 300; },
+};
+/* 走了好幾步、定位量到的距離卻很短：場景會看起來跟著人走，提示使用者校正 */
+const stride = { n: 0, at: 0, from: null, told: -1e9 };
+function watchStride(now) {
+  if (now - stride.at > 1500) stride.n = 0;
+  if (imu.peak && now - stride.at > 300) {
+    if (!stride.n++) stride.from = stab.out.clone();
+    stride.at = now;
+  }
+  imu.peak = false;
+  if (stride.n < 7) return;
+  const d = Math.hypot(stab.out.x - stride.from.x, stab.out.z - stride.from.z);
+  stride.n = 0;
+  if (d / 6 < 0.2 && app.state === 'DONE' && !calib.from && now - stride.told > 60000) { stride.told = now; calibSay('走動距離偏短，場景會跟著你。請單手比 V 校正'); }
+}
+const diag = { drift: 0, grabs: 0, jumps: 0, limited: 0, resets: [], lost: 0 };       // 除錯紀錄：?debug 與面板會顯示
+const yawOf = q => {
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  if (Math.hypot(f.x, f.z) < 0.3) f.set(0, 1, 0).applyQuaternion(q);
+  return Math.atan2(-f.x, -f.z);
+};
+function feedPose(rp, rq, status, now) {
+  const p = new THREE.Vector3(rp.x, rp.y, rp.z), q = new THREE.Quaternion(rq.x, rq.y, rq.z, rq.w), Y = new THREE.Vector3(0, 1, 0);
+  if (![p.x, p.y, p.z, q.x, q.y, q.z, q.w].every(Number.isFinite) || q.lengthSq() < 0.5) return;
+  q.normalize();
+  if (!stab.p) Object.assign(stab, { off: new THREE.Vector3(), yaw: 0, out: p.clone(), p: p.clone(), q: q.clone(), t: now });
+  const dt = clamp((now - stab.t) / 1000, 0.001, 0.5);
+  if (cloud) {                                                    // 沒有場景時不必補償，直接採用引擎座標
+    const turned = stab.q.angleTo(q) > Math.max(0.35, 9 * dt), moved = p.distanceTo(stab.p) * stab.gain > Math.max(0.15, 4 * dt);
+    if (status !== 'NORMAL' && !stab.limited) diag.limited++;
+    stab.limited = status !== 'NORMAL';
+    if (turned || moved) diag.jumps++;
+    if (turned) stab.yaw += yawOf(stab.q) - yawOf(q);
+    const still = imu.still(now);
+    if (still && !moved) diag.drift += p.distanceTo(stab.p) * stab.gain;
+    // 只在瞬間跳動、或手機確實靜止時補償。其他時候一律照引擎的位置走，場景才會固定在原地而不是跟著人移動
+    if (turned || moved || still) stab.off.copy(stab.out).sub(p.clone().multiplyScalar(stab.gain).applyAxisAngle(Y, stab.yaw));
+  } else { stab.yaw = 0; stab.off.set(0, 0, 0); stab.limited = false; }
+  stab.p.copy(p); stab.q.copy(q); stab.t = now;
+
+  const target = p.multiplyScalar(stab.gain).applyAxisAngle(Y, stab.yaw).add(stab.off), before = stab.out.clone();
+  // 站著不動時平滑抑制抖動，走動時緊跟，不會有拖曳感
+  const a = clamp(0.3 + target.distanceTo(stab.out) * 14, 0.3, 1);
+  stab.out.lerp(target, 1 - (1 - a) ** (dt * 60));
+  watchStride(now);
+  world.speed += (stab.out.distanceTo(before) / dt - world.speed) * Math.min(1, dt * 6);
+  world.pos.copy(stab.out);
+  world.quat.setFromAxisAngle(Y, stab.yaw).multiply(q);
+}
+/** 改變走動比例，同時保持目前位置不變 */
+function setGain(g) {
+  if (!stab.p) return;
+  stab.gain = clamp(g, 0.3, 12);
+  if (!cloud) { stab.off.set(0, 0, 0); stab.out.copy(stab.p).multiplyScalar(stab.gain); world.pos.copy(stab.out); return; }   // 還沒有場景，直接換算
+  stab.off.copy(stab.out).sub(stab.p.clone().multiplyScalar(stab.gain).applyAxisAngle(new THREE.Vector3(0, 1, 0), stab.yaw));
+}
+/** 正在走動：這時手勢與螢幕角落容易誤觸，先不接受收回 */
+const isMoving = () => world.on ? world.speed > 0.25 : Math.abs(walk.speed) > 0.1;
+
+function loadXR8() {
+  if (window.XR8) return Promise.resolve(window.XR8);
+  return new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = URLS.xr; el.crossOrigin = 'anonymous'; el.dataset.preloadChunks = 'slam';
+    el.onerror = () => no(new Error('定位引擎下載失敗'));
+    window.addEventListener('xrloaded', () => ok(window.XR8), { once: true });
+    document.head.append(el);
+  });
+}
+
+/** 啟動空間定位；引擎會自己開啟後鏡頭，並負責主迴圈 */
+async function startWorld() {
+  let deadline;
+  const XR8=await Promise.race([
+    loadXR8().then(async engine=>{await engine.loadChunk?.('slam');return engine}),
+    new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('定位套件載入逾時')),12000)})
+  ]).finally(()=>clearTimeout(deadline));
+  resize();
+  return new Promise((ok, no) => {
+    let settled = false;
+    const fail = e => { if (settled) return; settled = true; world.on = false; try { XR8.stop(); XR8.clearCameraPipelineModules(); } catch {} no(e); };
+    const timer = setTimeout(() => fail(new Error('空間定位啟動逾時')), CFG.trackTimeout);
+    XR8.XrController.configure({ scale: 'absolute', disableWorldTracking: false });   // absolute：以真實公尺為單位
+    XR8.addCameraPipelineModules([XR8.XrController.pipelineModule(), {
+      name: 'vrg-photo',
+      onStart: ({ GLctx, canvasWidth, canvasHeight }) => {
+        if (!renderer) initThree(GLctx);
+        resize();
+        XR8.XrController.updateCameraProjectionMatrix({
+          cam: { pixelRectWidth: canvasWidth, pixelRectHeight: canvasHeight, nearClipPlane: 0.05, farClipPlane: 100 },
+          origin: { x: 0, y: CFG.eyeHeight, z: 0 }, facing: { w: 1, x: 0, y: 0, z: 0 },
+        });
+      },
+      onCameraStatusChange: ({ status, video: v, reason }) => {
+        if (status === 'hasVideo') { video.srcObject = v.srcObject; video.play().catch(() => {}); }   // 給手勢與擷取使用
+        if (status === 'failed') { clearTimeout(timer); fail(Object.assign(new Error('相機無法啟動'), { name: /DENY/.test(reason) ? 'NotAllowedError' : 'Error' })); }
+      },
+      onUpdate: ({ processCpuResult }) => {
+        const r = processCpuResult?.reality;
+        if (!r?.rotation || !r.intrinsics) return;
+        world.status = r.trackingStatus; world.reason = r.trackingReason;
+        feedPose(r.position, r.rotation, r.trackingStatus, performance.now());
+        if (r.realityTexture) world.texture = r.realityTexture;
+        // 引擎的投影矩陣是「影片以 cover 填滿整個畫布」的結果，換算回影片本身的焦距
+        const cw = glCanvas.width, ch = glCanvas.height, vw = video.videoWidth, vh = video.videoHeight;
+        if (vw) world.focal = r.intrinsics[5] * ch / 2 / Math.max(cw / vw, ch / vh);
+        if (!settled && vw) { settled = true; clearTimeout(timer); world.on = true; world.firstAt = performance.now(); ok(); }
+      },
+      onRender: () => { if (world.on) frame(performance.now()); },
+      onException: e => { console.error('定位引擎錯誤', e); clearTimeout(timer); fail(e instanceof Error ? e : new Error(String(e?.message || e))); },
+    }]);
+    XR8.run({
+      canvas: glCanvas, webgl2: true, allowedDevices: XR8.XrConfig.device().MOBILE,
+      cameraConfig: { direction: XR8.XrConfig.camera().BACK }, glContextConfig: { antialias: false, alpha: false },
+    });
+  });
+}
+
+/* =====================================================================
+ * 5.6 備援模式：無法使用空間定位時，用陀螺儀轉頭、捏合或踏步前進
+ * ===================================================================== */
+const gyro = { on: false, raw: null, smooth: null, last: 0, angle: null };
+
+/** 必須在點擊事件中「第一個」同步呼叫，iOS 才會跳出權限視窗 */
+async function enableGyro() {
+  try {
+    if (typeof DeviceOrientationEvent === 'undefined') throw new Error('不支援');
+    // iOS 的方向與加速度是兩個權限介面，要在同一次點擊內一起要求
+    const asks = [DeviceOrientationEvent.requestPermission?.(), window.DeviceMotionEvent?.requestPermission?.()];
+    const [ori, mot] = await Promise.allSettled(asks);
+    if (mot.status === 'fulfilled' && (mot.value ?? 'granted') === 'granted') {
+      removeEventListener('devicemotion', onMotion); addEventListener('devicemotion', onMotion);
+    }
+    if (ori.status !== 'fulfilled' || (ori.value ?? 'granted') !== 'granted') throw new Error('未授權');
+    removeEventListener('deviceorientation', onOrientation);
+    addEventListener('deviceorientation', onOrientation);
+    gyro.on = true;
+  } catch (e) { console.warn('陀螺儀無法使用', e); gyro.on = false; }
+  updateGyroButton();
+}
+function onOrientation(e) { if (e.beta !== null && e.gamma !== null) gyro.raw = e; }
+
+/**
+ * 螢幕相對於手機的旋轉角度，用重力方向判斷。
+ * 部分手機在全螢幕或方向鎖定時回報的角度是錯的，會讓「往右轉」變成「往上移」，所以不採用回報值。
+ */
+function screenAngle(beta, gamma) {
+  const upX = -Math.cos(beta) * Math.sin(gamma), upY = Math.sin(beta);    // 「上方」在手機座標中的方向
+  const now = Math.atan2(upX, upY);
+  const diff = gyro.angle === null ? Infinity : Math.abs(Math.atan2(Math.sin(now - gyro.angle), Math.cos(now - gyro.angle)));
+  // 手機平放時重力看不出方向；歪頭未超過 60 度也不切換
+  if (Math.hypot(upX, upY) > 0.45 && diff > Math.PI / 3) gyro.angle = Math.round(now / (Math.PI / 2)) * Math.PI / 2;
+  return gyro.angle ?? (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
+}
+function orientationQuat(e) {
+  const rad = Math.PI / 180, b = e.beta * rad, g = e.gamma * rad;
+  return new THREE.Quaternion()
+    .setFromEuler(new THREE.Euler(b, (e.alpha || 0) * rad, -g, 'YXZ'))
+    .multiply(new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2))                              // 鏡頭朝手機背面
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -screenAngle(b, g)));  // 補償螢幕旋轉
+}
+/** 自適應平滑：差距小（感測器抖動）時幾乎不動，差距大（真的轉頭）時快速跟上 */
+function updateGyro(dt) {
+  if (!gyro.on || !gyro.raw) return;
+  const q = orientationQuat(gyro.raw);
+  if (!gyro.smooth) gyro.smooth = q;
+  const tau = clamp(260 - gyro.smooth.angleTo(q) * 4000, 45, 260);
+  gyro.smooth.slerp(q, 1 - Math.exp(-dt / tau));
+}
+
+const walk = { pos: null, speed: 0, dir: 0, seen: 0, armed: false, left: 0 };
+function resetWalk() { Object.assign(walk, { speed: 0, dir: 0, armed: false, left: 0 }); walk.pos?.set(0, 0, 0); step.last = 0; }
+
+/** 右手捏住 = 前進，左手捏住 = 後退；抓取照片的那次捏合要先放開才算 */
+function updateWalkHands(now) {
+  const right = rightHand(), pinched = hands.list.filter(h => h.pinch);
+  if (pinched.length) {
+    walk.seen = now;
+    if (!walk.armed || app.state !== 'DONE') { walk.armed = false; return; }
+    walk.dir = pinched.length === 2 ? 0 : pinched[0] === right ? 1 : -1;
+  } else if (now - walk.seen > 220) { walk.dir = 0; walk.armed = true; }
+}
+
+/** 踏步偵測：找加速度的規律起伏，連續兩步才開始算，避免點頭誤觸 */
+const step = { base: 9.8, high: false, last: 0, at: 0 };
+function onMotion(e) {
+  imu.feed(e, performance.now());
+  const a = e.accelerationIncludingGravity;
+  if (world.on || !a || a.x === null) return;
+  const mag = Math.hypot(a.x, a.y, a.z), now = performance.now(), r = e.rotationRate;
+  step.base += (mag - step.base) * (1 - Math.exp(-Math.min(200, now - step.at) / 1000));   // 約 1 秒的平均當作重力
+  step.at = now;
+  const v = mag - step.base;
+  if (v < CFG.stepAccel * 0.3) step.high = false;
+  if (step.high || v < CFG.stepAccel) return;
+  step.high = true;
+  if (!settings.step || app.state !== 'DONE') return;
+  if (r && Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) > 90) return;   // 正在快速轉頭
+  const gap = now - step.last;
+  if (gap < 280) return;
+  step.last = now;
+  if (gap < 1100) walk.left = Math.min(walk.left + CFG.stepLen, CFG.stepLen * 2);
+}
+
+function updateWalk(dt, now) {
+  if (app.state !== 'DONE') return;
+  if (now - hands.lastRun > 600) walk.dir = 0;      // 手部追蹤中斷就停下
+  const want = walk.dir || (walk.left > 0 ? 1 : 0); // 緩慢加減速，減少暈眩
+  walk.speed += (want * CFG.walkSpeed - walk.speed) * (1 - Math.exp(-dt / 180));
+  if (Math.abs(walk.speed) < 0.005) return;
+  const d = walk.speed * dt / 1000;
+  if (!walk.dir) walk.left = Math.max(0, walk.left - Math.abs(d));
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); f.y = 0;  // 往面對的方向走
+  if (f.lengthSq() < 1e-4) return;
+
+  const next = walk.pos.clone().addScaledVector(f.normalize(), d).clampLength(0, CFG.walkMax);
+  // 換成場景座標，檢查前方有沒有東西；後退不受限制
+  const rel = new THREE.Vector3(next.x, 0, next.z).applyMatrix4(cloud.u.uAnchor.value.clone().invert());
+  if (d > 0 && rel.z < 0 && Math.hypot(rel.x, rel.z) > walkLimit(rel.x, rel.z)) { walk.speed = 0; walk.left = 0; return; }
+  walk.pos.copy(next);
+}
+/** 該方向最多能走多遠：不超過眼前物體前方 standOff 公尺；場景範圍外只能走 1 公尺 */
+function walkLimit(x, z) {
+  const { nx, columns, tx } = cloud, c = Math.round((x / -z / tx / 2 + 0.5) * (nx - 1)), r = Math.round(nx * 0.05);
+  if (z >= 0 || !(c >= 0 && c < nx)) return 1;
+  let near = Infinity;
+  for (let i = Math.max(0, c - r); i <= Math.min(nx - 1, c + r); i++) near = Math.min(near, columns[i]);
+  return clamp(near - CFG.standOff, 0.3, CFG.walkMax);
+}
+
+/** 每幀決定虛擬相機的位置與方向（公尺，y = 0 為地板） */
+function updatePose(now) {
+  const dt = Math.min(100, now - gyro.last); gyro.last = now;
+  if (world.on) { camera.position.copy(world.pos); camera.quaternion.copy(world.quat); return; }
+  updateGyro(dt);
+  if (gyro.on && gyro.smooth) camera.quaternion.copy(gyro.smooth); else camera.quaternion.identity();
+  updateWalk(dt, now);
+  camera.position.set(walk.pos.x, CFG.eyeHeight, walk.pos.z);
+}
+
+/* =====================================================================
+ * 6. Three.js：左右分屏背景 + 粒子點雲
+ * ===================================================================== */
+let THREE, renderer, bgScene, bgCam, bgMat, scene, camera, stereo, cloud = null, videoTex, realTex;
+const SRC_DIST = 1.2;         // 粒子起飛點離鏡頭的距離（公尺）；此處視差為零，與鏡頭畫面重合
+
+function initThree(context) {
+  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, context, antialias: false, powerPreference: 'high-performance' });
+  renderer.autoClear = false;
+
+  // 背景：一片填滿單眼的平面，兩眼用同一張鏡頭貼圖，內容完全一致
+  videoTex = new THREE.VideoTexture(video);
+  videoTex.colorSpace = THREE.NoColorSpace;   // 直接輸出原始像素，不做色彩轉換
+  realTex = THREE.ExternalTexture ? new THREE.ExternalTexture() : null;      // 空間定位引擎提供的鏡頭畫面
+  bgMat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { map: { value: videoTex }, flip: { value: 0 }, scale: { value: new THREE.Vector2(1, 1) }, dim: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform vec2 scale; uniform float dim, flip; varying vec2 vUv;
+      void main(){ vec2 p = (vUv - 0.5) * scale + 0.5; if (flip > 0.5) p.y = 1.0 - p.y; gl_FragColor = vec4(texture2D(map, p).rgb * dim, 1.0); }`,
+  });
+  bgScene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
+  quad.frustumCulled = false;
+  bgScene.add(quad);
+  bgCam = new THREE.Camera();
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(50, 1, 0.05, 20);
+  camera.focus = SRC_DIST;
+  stereo = new THREE.StereoCamera();
+  walk.pos = new THREE.Vector3(); world.pos = new THREE.Vector3(); world.quat = new THREE.Quaternion();
+}
+
+function resize() {
+  view.W = innerWidth; view.H = innerHeight; view.eyeW = view.W / 2;
+  document.body.classList.toggle('portrait', view.H > view.W);
+  const dpr = Math.min(devicePixelRatio || 1, 2);     // 文字與框線用較高解析度
+  view.glDpr = Math.min(devicePixelRatio || 1, quality().dpr, [9, 1.8, 1.3][view.slow || 0]); // 3D 畫面限制解析度以維持幀率
+  if (renderer) { renderer.setPixelRatio(view.glDpr); renderer.setSize(view.W, view.H, false); }
+  hudCanvas.width = Math.round(view.W * dpr); hudCanvas.height = Math.round(view.H * dpr);
+  view.dpr = dpr;
+  if (camera) updateFov();
+}
+
+/** 虛擬相機視角 = 真實鏡頭視角，粒子才會牢牢貼在現實空間裡 */
+function updateFov() {
+  const f = world.on && world.focal ? world.focal : 0.87 * (video.videoWidth || 1280);   // 備援：假設水平視角約 60 度
+  const fov = 2 * Math.atan(view.H / 2 / (f * coverScale())) * 180 / Math.PI, aspect = view.eyeW / view.H;
+  if (!(fov > 1) || (Math.abs(fov - camera.fov) < 0.01 && Math.abs(aspect - camera.aspect) < 1e-4)) return;
+  camera.fov = fov; camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
+
+const CLOUD_VERT = `
+  #define BALL 0.014          // 光點半徑（公尺，位在鏡頭前 1.2 公尺處）
+  attribute vec3 color, aWorld; attribute vec4 aRnd; attribute float aGap, aExtra;
+  // xy 為雙眼共用的相機平面座標，z 為力道，w 為半徑。
+  uniform vec4 uHandA, uHandB;
+  uniform float uCurve;
+  vec3 pushPoint(vec3 p, vec4 hand) {
+    float z=max(0.08,-p.z);
+    vec2 delta=p.xy/z-hand.xy;
+    float w=hand.z*(1.-smoothstep(0.,max(0.001,hand.w),length(delta)));
+    return vec3(delta/max(length(delta),0.001)*0.085,-0.16)*w*min(2.8,z);
+  }
+  uniform mat4 uCapture;    // 擷取瞬間的相機姿態
+  uniform mat4 uAnchor;     // 場景在現實空間中的位置與方向
+  uniform vec4 uSrc;        // 照片原位置：中心 x,y 與寬,高（公尺，相機座標）
+  uniform float uGrain;     // 光點使用的粒子比例
+  uniform vec3 uHead;       // 使用者頭部位置
+  uniform vec3 uPull;       // 從照片中心指向捏合點
+  uniform float uForm, uScatter, uTime, uPx, uSrcGap, uScan, uDist, uSides, uFresh, uBall;
+  varying vec3 vColor; varying float vGlow;
+  void main() {
+    vec2 c = position.xy - 0.5;
+    float t = uTime + aRnd.w * 40.0;
+    vec3 dir = normalize(aRnd.xyz - 0.5 + 1e-4);
+    vec3 breathe = vec3(sin(t * 0.7 + aRnd.x * 6.3), sin(t * 0.9 + aRnd.y * 6.3), sin(t * 0.6 + aRnd.z * 6.3));
+
+    // 起點：擷取當下照片在現實中的位置
+    // 握在手上時（uBall = 1）：抽出一部分粒子，聚成一團鬆散的亮黃色小顆粒，中間密、邊緣疏，各自微微飄動
+    vec3 rect = vec3(uSrc.xy + c * uSrc.zw, -uDist);
+    vec4 h = fract(sin(vec4(dot(aRnd, vec4(12.99, 78.23, 37.72, 4.58)), dot(aRnd, vec4(39.35, 11.14, 83.16, 53.42)), dot(aRnd, vec4(73.16, 52.24, 9.15, 31.7)), dot(aRnd, vec4(26.65, 94.67, 61.93, 17.26)))) * 43758.5453);
+    float ca = h.x * 6.2832 + uTime * (0.3 + 0.5 * h.w), cz = h.y * 2.0 - 1.0;
+    vec3 orb = (vec3(cos(ca) * sqrt(1.0 - cz * cz), cz, sin(ca) * sqrt(1.0 - cz * cz)) * pow(h.z, 0.62) * (1.0 + 0.35 * step(0.85, h.w)) + breathe * 0.05) * BALL;
+    vec3 src = (uCapture * vec4(mix(rect, vec3(uSrc.xy, -uDist) + orb, uBall), 1.0)).xyz;
+
+    // 終點：每顆粒子在現實空間的實際座標（公尺）；邊緣粒子較稀疏、會漂浮呼吸
+    vec2 q = pow(abs(c) * 2.0, vec2(5.0));
+    float edge = smoothstep(0.72, 1.0, pow(q.x + q.y, 0.2) + (aRnd.x - 0.5) * 0.2) * (1.0 - 0.75 * uSides);   // 側面補上後，邊緣不再散開
+    vec3 dst = aWorld + aGap * (edge * (dir * (2.0 + 9.0 * aRnd.w) + breathe * 2.0) + breathe * 0.1);
+    // 把平面沿水平方向彎成圓柱弧。地板高度不變，補圖與原圖一起變形。
+    float flatZ=max(0.05,-dst.z);
+    float arcScale=mix(1.0,flatZ/max(length(dst.xz),0.05),uCurve);
+    if(dst.z<0.0) dst.xz*=arcScale;
+    dst = (uAnchor * vec4(dst, 1.0)).xyz;
+
+    // 每顆粒子出發時間不同，聚合時才有流動感
+    float f = clamp(uForm * 1.35 - aRnd.y * 0.35, 0.0, 1.0);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    // 飛散：從照片炸開、帶旋繞，部分粒子被拉向捏合的手指
+    float unit = max(uSrc.z, uSrc.w);
+    vec3 swirl = vec3(sin(t * 1.3 + c.y * 9.0), cos(t * 1.1 + c.x * 9.0), sin(t * 0.9));
+    vec3 burst = dir * unit * (0.16 + 0.38 * aRnd.w * aRnd.w) + swirl * unit * 0.05 + uPull * aRnd.z * aRnd.z * 0.75;
+    vec3 p = mix(src, dst, f) + mat3(uCapture) * burst * uScatter * (1.0 - 0.6 * f);
+
+    // 走進粒子時，身邊 0.8 公尺內的粒子往外讓開、圍繞著你，而不是消失
+    vec3 away = p - uHead; float r = length(away), inside = 1.0 - smoothstep(0.0, 0.8, r);
+    if (r < 0.8) p = mix(p, uHead + away / max(r, 1e-3) * mix(0.45, 0.8, r / 0.8), f);
+
+    vec4 mv = viewMatrix * vec4(p, 1.0);
+    vec3 offset=pushPoint(mv.xyz,uHandA)+pushPoint(mv.xyz,uHandB);
+    mv.xyz+=offset*f;
+    gl_Position = projectionMatrix * mv;
+    float loose = clamp(uScatter * 1.4, 0.0, 1.0);
+    // 聚合時粒子互相重疊成實體表面，飛散與邊緣則縮小成顆粒
+    float size = mix(mix(uSrcGap, BALL * (0.07 + 0.07 * h.w) * step(fract(h.x * 17.3 + h.w * 31.1), uGrain), uBall), aGap, f) * mix(2.5, 1.35, max(loose, edge * f)) * (1.0 + 0.18 * edge * sin(t * 1.6));
+    size *= step(edge * f * 0.62, aRnd.z + 0.02);        // 邊緣隨機抽掉粒子，形成顆粒感
+    size *= mix(1.0 - min(aExtra, 1.0), 1.0, f) * (aExtra > 1.5 ? uFresh : 1.0);                   // 背景與側面的補充粒子，展開時才長出來
+    size *= mix(1.0, 1.0 - 0.6 * inside, f);             // 身邊的粒子縮小，不擋視線也不拖慢畫面
+    gl_PointSize = size <= 0.0 ? 0.0 : clamp(size * uPx / max(-mv.z, 0.05), 1.5, uPx * 0.08);
+    if (size <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // 大小為 0 的點仍會被畫成 1 像素，移出畫面才會真的消失
+
+    float luma = dot(color, vec3(0.299, 0.587, 0.114));
+    float twinkle = step(0.97, aRnd.x) * (0.5 + 0.5 * sin(t * 2.4));
+    float scan = uScan * exp(-pow(abs(position.y - (0.5 + 0.5 * cos(uTime * 2.0))) * 9.0, 2.0));   // 運算中的掃描光
+    vColor = color * (1.03 + 0.3 * loose + 0.3 * twinkle * luma) + vec3(0.21, 0.84, 0.70) * scan * 0.7;
+    vGlow = (0.04 + 0.4 * max(loose, edge)) * luma + scan * 0.25;
+    float ball = uBall * (1.0 - f) * (1.0 - loose);
+    vColor += vec3(0.07,0.26,0.28)*min(1.0,length(offset)*3.0);
+    vGlow += 0.16*edge*f + 0.35*loose;
+    vColor = mix(vColor, mix(vec3(0.95, 0.66, 0.0), vec3(1.0, 0.95, 0.25), clamp(fract(h.y * 53.7) + 0.35 * sin(uTime * 4.0 + h.w * 40.0), 0.0, 1.0)), ball); vGlow = mix(vGlow,0.78,ball);   // 亮黃色顆粒，明暗不一並微微閃爍
+  }`;
+// 圓點：中心不透明（深色也看得見），外圍是疊加式柔光
+const CLOUD_FRAG = `
+  uniform float uAlpha; varying vec3 vColor; varying float vGlow;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    if (r > 1.0) discard;
+    float core = 1.0 - smoothstep(0.37, 0.96, r);
+    float halo = exp(-3.4*r*r) * vGlow * (1.0-smoothstep(0.76,1.0,r));
+    gl_FragColor = vec4(vColor * (core + halo), core) * uAlpha;
+  }`;
+
+/** 將照片取樣成粒子；所有動畫都在 GPU 上算，CPU 每幀只更新幾個數值 */
+function createCloud(photo, box, pullAt) {
+  clearCloud();
+  const aspect = photo.width / photo.height, count = quality().particles;
+  const nx = Math.max(8, Math.round(Math.sqrt(count * aspect))), ny = Math.max(8, Math.round(count / nx));
+  const small = document.createElement('canvas'); small.width = nx; small.height = ny;
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo, 0, 0, nx, ny);
+  const px = ctx.getImageData(0, 0, nx, ny).data, n = nx * ny;
+  const pos = new Float32Array(n * 3), col = new Uint8Array(n * 3), rnd = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = (i % nx + 0.5) / nx;
+    pos[i * 3 + 1] = 1 - (Math.floor(i / nx) + 0.5) / ny;      // 影像 y 向下，3D y 向上
+    for (let k = 0; k < 3; k++) col[i * 3 + k] = px[i * 4 + k];
+    for (let k = 0; k < 4; k++) rnd[i * 4 + k] = Math.random();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+  geo.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
+  geo.setAttribute('aWorld', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  geo.setAttribute('aGap', new THREE.BufferAttribute(new Float32Array(n), 1));
+  geo.setAttribute('aExtra', new THREE.BufferAttribute(new Float32Array(n), 1));
+  const u = v => ({ value: v });
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
+    uniforms: { uCurve:u(settings.curve), uHandA:u(new THREE.Vector4(0,0,0,.12)),uHandB:u(new THREE.Vector4(0,0,0,.12)),uSrc: u(new THREE.Vector4()), uPull: u(new THREE.Vector3()), uHead: u(new THREE.Vector3()), uGrain: u(0), uCapture: u(new THREE.Matrix4()), uAnchor: u(new THREE.Matrix4()),
+      uForm: u(0), uScatter: u(0), uTime: u(0), uDist: u(SRC_DIST), uPx: u(1), uSrcGap: u(0), uScan: u(0), uAlpha: u(1), uSides: u(0), uFresh: u(1), uBall: u(0) },
+    transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,  // 預乘 alpha
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  scene.add(points);
+  cloud = { points, u: mat.uniforms, nx, ny, aspect, col, rnd, depth: null, form: 0, scatter: 0, collapseFrom: 0, born: performance.now() };
+  placeCloud(box, pullAt);
+}
+
+/** 記下擷取瞬間的位置：照片原位置、以及場景在現實空間的錨點 */
+function placeCloud(box, pullAt) {
+  const { u, nx } = cloud;
+  const [x0, y0] = camAt(box.x0, box.y0), [x1, y1] = camAt(box.x1, box.y1);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  u.uSrc.value.set(cx, cy, x1 - x0, y0 - y1);
+  u.uSrcGap.value = (x1 - x0) / nx;
+  if (pullAt) { const [px, py] = camAt(pullAt.x, pullAt.y); u.uPull.value.set(px - cx, py - cy, 0.25); }
+  else u.uPull.value.set(0, 0, 0.25);
+  camera.updateMatrixWorld();
+  u.uCapture.value.copy(camera.matrixWorld);
+  // 單手捏合：粒子接著會飛到指尖並停在那裡
+  cloud.src0 = u.uSrc.value.clone(); cloud.gap0 = u.uSrcGap.value; cloud.pull0 = u.uPull.value.clone();
+  if (pullAt) cloud.held = { id:pullAt.id, x: pullAt.x, y: pullAt.y, sx: pullAt.x, sy: pullAt.y, at: performance.now(), seen: performance.now(), openAt: 0, lost: false };
+  placeStand([0, 0]);
+}
+/** 影片座標 → 鏡頭前 SRC_DIST 處的位置（相機座標，公尺） */
+function camAt(x, y) {
+  const [ex, ey] = toEye(x, y), halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return [(ex / view.eyeW * 2 - 1) * halfH * camera.aspect * SRC_DIST, (1 - ey / view.H * 2) * halfH * SRC_DIST];
+}
+/** 每幀把捏住的照片粒子移到指尖，並跟著鏡頭轉動 */
+function followHand(now) {
+  const { held, u, src0 } = cloud, k = smooth((now - held.at) / 600);
+  held.sx += (held.x - held.sx) * 0.35; held.sy += (held.y - held.sy) * 0.35;    // 平滑，避免跟著手抖
+  const [x, y] = camAt(held.sx, held.sy);
+  camera.updateMatrixWorld();
+  u.uCapture.value.copy(camera.matrixWorld);
+  u.uSrc.value.set(src0.x + (x - src0.x) * k, src0.y + (y - src0.y) * k, src0.z, src0.w);
+  u.uBall.value = k;
+  u.uGrain.value = CFG.grains / (cloud.nx * cloud.ny);
+  u.uPull.value.copy(cloud.pull0).multiplyScalar(1 - k);
+}
+/** 決定場景的位置與方向。dir：相機座標中的方向（0,0 為畫面正中央） */
+function placeStand([dx, dy]) {
+  // 錨點：指定方向的地板（距離可調），正面朝向使用者，所以場景一定是直立的
+  const f = new THREE.Vector3(dx, dy, -SRC_DIST).normalize().applyQuaternion(camera.quaternion);
+  if (Math.hypot(f.x, f.z) < 0.3) f.set(0, 1, 0).applyQuaternion(camera.quaternion);   // 正在低頭看桌面時，改用螢幕上方當前方
+  cloud.yaw = Math.atan2(-f.x, -f.z);
+  const p = cloud.stand = camera.position.clone();
+  cloud.eye = p.y > 0.7 && p.y < 2.3 ? p.y : CFG.eyeHeight;     // 眼睛離地高度；估計值不合理時用預設值
+  placeAnchor();
+}
+/** 照片的「拍攝點」放在使用者前方 dist 公尺：先看到場景立在房間裡，再走進去 */
+function placeAnchor() {
+  const { stand: p, yaw, eye } = cloud, d = settings.dist;
+  cloud.u.uAnchor.value.makeRotationY(yaw).setPosition(p.x - Math.sin(yaw) * d, p.y - eye, p.z - Math.cos(yaw) * d);
+  cloud.sortedAt = null;
+}
+
+/** 深度就緒：建立場景 */
+
+/**
+ * 把照片重建成真實尺度的立體場景（公尺，原點為拍攝點正下方的地板）：
+ *  1. 每個像素沿著相機視線，放到深度對應的實際距離，形成有前後位置的 3D 座標
+ *  2. 低於地板的部分沿視線貼到真實地板上，地面才會是平的
+ *  3. 物體輪廓往後長出側面，補上厚度
+ *  4. 物體後方補上背景粒子，走到旁邊時不會看到破洞
+ */
+function buildScene() {
+  const sides = cloud.sides;
+  const { nx, ny, col, rnd, depth, aspect, eye } = cloud, n = nx * ny;
+  const tx = CFG.photoTan * Math.min(1, aspect), ty = tx / aspect;
+  const near = CFG.nearDist, far = near + 1 + settings.relief * 11;
+  const zs = new Float32Array(n), kx = x => ((x + 0.5) / nx * 2 - 1) * tx, ky = y => (1 - (y + 0.5) / ny * 2) * ty;
+  // 自動決定大小：遠景照片拉近、近物照片推遠，讓主要表面都落在幾步路內
+  const mid = [];
+  for (let y = Math.floor(ny * 0.4); y < ny * 0.6; y++) for (let x = Math.floor(nx * 0.3); x < nx * 0.7; x++) mid.push(depth[y * nx + x]);
+  const m = mid.sort((a, b) => a - b)[mid.length >> 1], S = settings.size * clamp(CFG.roomDepth * (m / near + (1 - m) / far), 0.4, 1.8);
+  for (let y = 0, i = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) {
+    let z = S / (depth[i] / near + (1 - depth[i]) / far);
+    const k = ky(y); if (k < 0) z = Math.min(z, eye / -k);      // 貼齊地板
+    zs[i] = z;
+  }
+  if (cloud.reliefAt !== undefined && cloud.reliefAt !== settings.relief && cloud.sides) { cloud.sides = null; refillSoon(); return buildScene(); }   // 景深改變，側面要重算
+  cloud.reliefAt = settings.relief;
+  const N = [[1, 0], [-1, 0], [0, 1], [0, -1]], EDGE = 1.22;    // 遠近相差 22% 以上視為輪廓
+  const extra = [];                                             // [格點, 距離, 顏色來源格點, 明暗]
+  const filled = new Uint8Array(n);
+  const rims = [];
+  for (let y = 0, i = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) for (const [dx, dy] of N) {
+    const X = x + dx, Y = y + dy;
+    if (X < 0 || Y < 0 || X >= nx || Y >= ny) continue;
+    const zb = zs[Y * nx + X];
+    if (zb > zs[i] * EDGE) rims.push([x, y, dx, dy, zs[i], zb]);
+  }
+  // 側面厚度：沿視線往後，正面看不到，走到側邊才看得見
+  if (!sides) for (const [x, y, , , zf, zb] of rims) {
+    const depthLen = Math.min(0.35 * S, (zb - zf) * 0.7), gap = 2 * tx / nx * zf, m = Math.min(5, Math.ceil(depthLen / gap / 1.4));
+    for (let k = 1; k <= m; k++) extra.push([y * nx + x, zf + depthLen * k / m, y * nx + x, 1 - 0.35 * k / m]);
+  }
+  // 物體後方的背景：從輪廓往物體內側一圈圈擴散，沿用外側背景的深度與顏色，越深越稀疏
+  const rings = Math.round(nx * (sides ? 0.35 : 0.14));         // 擴散幾圈；有 AI 側面時墊得更滿，補上兩側都看不到的死角
+  const out = sides ? Math.round(nx / 28) : 1;                                    // 墊底時往外多取幾格，避開交界處的雜點，拿到真正的背景
+  let ring = rims.map(([x, y, dx, dy]) => {
+    let best = null;                                            // 往外的範圍內挑最遠的一點，避免挑到物體本身
+    for (let k = sides ? Math.ceil(out / 2) : 1; k <= (sides ? out * 2 : 1); k++) {
+      const X = clamp(x + dx * k, 0, nx - 1), Y = clamp(y + dy * k, 0, ny - 1), z = zs[Y * nx + X];
+      if (!best || z > best[2]) best = [x, y, z, X, Y];
+    }
+    return best;
+  });
+  if (sides) ring.sort((p, q) => q[2] - p[2]);                  // 最遠的背景優先
+  for (let k = 0; k < rings && ring.length; k++) {
+    const next = [];
+    for (const [x, y, zb, bx, by] of ring) {
+      const i = y * nx + x;
+      if (filled[i] || zs[i] * EDGE > zb) continue;
+      filled[i] = 1;
+      if (Math.random() > (sides ? 0 : (k / rings - 0.5) * 2)) {
+        // 在來源附近隨機取色，避免拖出條紋
+        let c = clamp(by + (Math.random() * 7 - 3 | 0), 0, ny - 1) * nx + clamp(bx + (Math.random() * 7 - 3 | 0), 0, nx - 1);
+        if (Math.abs(zs[c] / zb - 1) > 0.15) c = by * nx + bx;
+        const v = ky(y);
+        extra.push([i, v < 0 ? Math.min(zb, eye / -v) : zb, c, 0.95]);
+      }
+      for (const [dx, dy] of N) if (x + dx >= 0 && y + dy >= 0 && x + dx < nx && y + dy < ny) next.push([x + dx, y + dy, zb, bx, by]);
+    }
+    ring = next;
+  }
+  const most = quality().extra;
+  if (extra.length > most) {                                    // 太多時平均抽掉
+    const keep = most / extra.length;
+    let acc = 0; const out = extra.filter(() => (acc += keep) >= 1 && (acc -= 1, true));
+    extra.length = 0; extra.push(...out);
+  }
+
+  const more = sides ? sides.parts.reduce((k, p) => k + p.col.length / 3, 0) : 0;
+  const total = n + extra.length + more, geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(total * 3), color = new Uint8Array(total * 3), r4 = new Float32Array(total * 4),
+        w = new Float32Array(total * 3), gap = new Float32Array(total), ex = new Float32Array(total);
+  r4.set(rnd); color.set(col);
+  const put = (j, i, z) => {
+    const x = i % nx, y = (i - x) / nx;
+    pos[j * 3] = (x + 0.5) / nx; pos[j * 3 + 1] = 1 - (y + 0.5) / ny;
+    w[j * 3] = kx(x) * z; w[j * 3 + 1] = eye + ky(y) * z; w[j * 3 + 2] = -z;
+    gap[j] = 2 * tx / nx * z;
+  };
+  for (let i = 0; i < n; i++) {
+    put(i, i, zs[i]);
+    // 傾斜表面的粒子間距較大，放大粒子避免從側面看到縫隙
+    let dz = 0;
+    for (const o of [(i + 1) % nx ? i + 1 : i, i + nx < n ? i + nx : i]) { const d = Math.abs(zs[o] - zs[i]); if (d < zs[i] * 0.22) dz = Math.max(dz, d); }
+    gap[i] *= clamp(Math.sqrt(1 + (dz / gap[i]) ** 2) * 0.9, 1, 2.6);
+  }
+  extra.forEach(([i, z, c, shade], m) => {
+    const j = n + m; put(j, i, z); ex[j] = 1;
+    for (let k = 0; k < 3; k++) color[j * 3 + k] = col[c * 3 + k] * shade;
+    for (let k = 0; k < 4; k++) r4[j * 4 + k] = Math.random();
+  });
+  cloud.base = { zs, world: w.slice(0, n * 3), color: color.slice(0, n * 3), gap: gap.slice(0, n), tx, ty, S, eye, main: 1 / (m / near + (1 - m) / far) * S };
+  if (sides) {                                                  // AI 補的側面：座標已算好，只需跟著場景大小縮放
+    let j = n + extra.length; const k = S / sides.S;
+    for (const { pts, col: c } of sides.parts) for (let i = 0; i < c.length / 3; i++, j++) {
+      for (let a = 0; a < 3; a++) { color[j * 3 + a] = c[i * 3 + a]; pos[j * 3 + a] = 0.2 + 0.6 * Math.random(); }
+      w[j * 3] = pts[i * 4] * k; w[j * 3 + 1] = Math.max(0, eye + (pts[i * 4 + 1] - sides.eye) * k); w[j * 3 + 2] = pts[i * 4 + 2] * k;
+      gap[j] = pts[i * 4 + 3] * k; ex[j] = j >= total - cloud.fresh ? 2 : 1;
+      for (let a = 0; a < 4; a++) r4[j * 4 + a] = Math.random();
+    }
+  }
+  if (sides) for (let y = 0, i = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) {   // 後方已補滿，隱藏前後景交界處懸空的雜點
+    let lo = zs[i], hi = lo;
+    for (const [dx, dy] of N) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < nx && Y < ny) { const z = zs[Y * nx + X]; if (z < lo) lo = z; if (z > hi) hi = z; } }
+    if (zs[i] > lo * 1.08 && zs[i] < hi / 1.08) gap[i] = 0;
+  }
+  cloud.u.uSides.value = sides ? 1 : 0;
+  for (const [name, arr, size, norm] of [['position', pos, 3], ['color', color, 3, true], ['aRnd', r4, 4], ['aWorld', w, 3], ['aGap', gap, 1], ['aExtra', ex, 1]])
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, size, norm));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(total), 1).setUsage(THREE.DynamicDrawUsage));
+  cloud.points.geometry.dispose();
+  cloud.points.geometry = geo;
+  Object.assign(cloud, { total, tx, sortedAt: null });
+  // 每一直行在眼睛高度的距離，用來判斷是否走到場景背後
+  cloud.back = Float32Array.from({ length: nx }, (_, x) => {
+    const v = [];
+    for (let y = Math.floor(ny * 0.4); y < ny * 0.6; y++) v.push(zs[y * nx + x]);
+    return v.sort((a, b) => a - b)[v.length >> 1];
+  });
+  // 每一直行在視線高度附近最近的東西，備援模式用來判斷走多遠該停
+  cloud.columns = Float32Array.from({ length: nx }, (_, x) => {
+    const v = [];
+    for (let y = Math.floor(ny * 0.3); y < ny * 0.7; y++) v.push(zs[y * nx + x]);
+    return v.sort((a, b) => a - b)[Math.floor(v.length * 0.4)];
+  });
+  sortCloud(true);
+}
+
+/** 由遠到近重排繪製順序；人在場景裡走動時，前後遮擋關係才正確 */
+/** 是否已穿過正前方的主要表面、走到場景背後（只用來提示，場景本身永遠不動） */
+function walkedOut() {
+  if (!cloud?.back || app.state !== 'DONE') return false;
+  const rel = camera.position.clone().applyMatrix4(cloud.u.uAnchor.value.clone().invert());
+  const x = Math.round((rel.x / -rel.z / cloud.tx + 1) / 2 * cloud.nx);
+  return rel.z < 0 && -rel.z > cloud.back[clamp(x, 0, cloud.nx - 1)] + 0.5;
+}
+
+let refillTimer = 0;
+function refillSoon() { clearTimeout(refillTimer); refillTimer = setTimeout(() => generateSides(true), 1200); }
+
+function sortCloud(force) {
+  if (!cloud?.total) return;
+  const p = camera.position;
+  if (!force && cloud.sortedAt && cloud.sortedAt.distanceToSquared(p) < 0.0036) return;   // 移動不到 6 公分就不用排
+  cloud.sortedAt = p.clone();
+  const e = p.clone().applyMatrix4(cloud.u.uAnchor.value.clone().invert());
+  const geo = cloud.points.geometry, w = geo.attributes.aWorld.array, m = cloud.total, BINS = 2048;
+  const key = cloud.key?.length === m ? cloud.key : (cloud.key = new Uint16Array(m)), count = new Uint32Array(BINS + 1);
+  for (let i = 0; i < m; i++) {
+    const d = Math.hypot(w[i * 3] - e.x, w[i * 3 + 1] - e.y, w[i * 3 + 2] - e.z);
+    key[i] = BINS - 1 - Math.min(BINS - 1, d / 30 * BINS | 0);                             // 遠的排前面
+    count[key[i] + 1]++;
+  }
+  for (let b = 0; b < BINS; b++) count[b + 1] += count[b];
+  const idx = geo.index.array;
+  for (let i = 0; i < m; i++) idx[count[key[i]]++] = i;
+  geo.index.needsUpdate = true;
+}
+
+function clearCloud() {
+  if (cloud) { fill.job++; stopFill(); fill.note = ''; clearTimeout(refillTimer); }
+  resetWalk();
+  if (!cloud) return;
+  scene.remove(cloud.points);
+  cloud.points.geometry.dispose(); cloud.points.material.dispose();
+  cloud = null;
+}
+
+const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+/** 每幀推進動畫：COMPUTING 鬆開漂浮 → EXPAND 炸開後聚合展開 → DONE；COLLAPSE 反向收回 */
+// 以鏡頭中的掌寬估算作用範圍。時間濾波讓手離開後光點逐漸回位。
+function updatePush(now) {
+  const dt=clamp((now-(cloud.pushTime??now-16))/1000,0,.1);
+  cloud.pushTime=now;
+  const targets=app.state==='DONE'&&$('bar').hidden&&now-hands.lastRun<230&&settings.push>0
+    ?hands.list.filter(h=>!h.fist&&!h.pinch&&!h.vee&&h.palm>.075):[];
+  for(const [i,name] of ['uHandA','uHandB'].entries()){
+    const v=cloud.u[name].value,h=targets[i];
+    let power=0;
+    if(h){
+      const [px,py]=camAt(h.center.x,h.center.y);
+      const t=v.z<.02?1:1-Math.exp(-dt*19);
+      v.x+=(px/SRC_DIST-v.x)*t;v.y+=(py/SRC_DIST-v.y)*t;
+      v.w=clamp(h.palm*.82,.07,.24);
+      power=settings.push*smooth((h.palm-.075)/.15)
+    }
+    v.z+=(power-v.z)*(1-Math.exp(-dt*(power>v.z?13:4)));
+  }
+}
+function animateCloud(now) {
+  updatePush(now);
+  cloud.u.uCurve.value=settings.curve;
+  const { u } = cloud, t = now - app.since;
+  u.uTime.value = (now - cloud.born) / 1000;
+  u.uPx.value = view.H * view.glDpr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  u.uAlpha.value = 1;
+  u.uHead.value.copy(camera.position);
+  u.uFresh.value = cloud.freshAt ? smooth((now - cloud.freshAt) / 1500) : 1;
+  const HOVER = 0.42;                                           // 等待深度時的鬆散程度
+  if (cloud.held) followHand(now);
+  if (app.state === 'HELD') {                                   // 握拳抓起時，場景先在 0.7 秒內收進手裡
+    cloud.form = cloud.held?.fist ? clamp(1 - t / 700, 0, 1) : 0;
+    cloud.scatter *= 0.85;
+  }
+  else if (app.state === 'COMPUTING') {
+    cloud.form = 0; cloud.scatter = HOVER * smooth((t - 120) / 900) * (1 - u.uBall.value);   // 聚成光點後就不再鬆散
+  } else if (app.state === 'EXPAND') {
+    const p = clamp(t / CFG.expandMs, 0, 1);
+    cloud.from ??= cloud.scatter;
+    // 前 28% 炸開到最大，之後隨聚合逐漸歸零
+    cloud.scatter = p < 0.28 ? cloud.from + (1 - cloud.from) * (1 - (1 - p / 0.28) ** 3) : 1 - smooth((p - 0.28) / 0.72);
+    cloud.form = clamp((p - 0.16) / 0.84, 0, 1);
+    if (p >= 1) { setState('DONE', app.note); store.set('vrg3d-live', '1'); generateSides(); }
+  } else if (app.state === 'DONE') { cloud.form = 1; cloud.scatter = 0; }
+  else if (app.state === 'COLLAPSE') {
+    const p = clamp(t / CFG.collapseMs, 0, 1);
+    cloud.form = cloud.collapseFrom * (1 - p);
+    cloud.scatter = Math.max(cloud.scatter * (1 - p), Math.sin(p * Math.PI) * 0.35);
+    u.uAlpha.value = 1 - smooth((p - 0.7) / 0.3);
+    if (p >= 1) return backToSearch();
+  }
+  u.uForm.value = cloud.form;
+  u.uScatter.value = cloud.scatter;
+  u.uScan.value += ((app.state === 'COMPUTING' ? 1 : 0) - u.uScan.value) * 0.1;
+}
+
+function renderGL(now) {
+  const { W, H, eyeW } = view, s = coverScale();
+  if (world.on && world.texture && realTex) { realTex.sourceTexture = world.texture; bgMat.uniforms.map.value = realTex; bgMat.uniforms.flip.value = 1; }
+  else { bgMat.uniforms.map.value = videoTex; bgMat.uniforms.flip.value = 0; }
+  if (video.videoWidth) bgMat.uniforms.scale.value.set(eyeW / (video.videoWidth * s), H / (video.videoHeight * s));
+  // 只稍微調暗現實背景：場景要和房間並存，走動時也要看得到周圍
+  const dim = { COMPUTING: 0.8, HELD: 0.85, EXPAND: 0.6, DONE: 0.7 }[app.state] ?? 1;
+  bgMat.uniforms.dim.value += (dim - bgMat.uniforms.dim.value) * 0.08;
+
+  updateFov();
+  if (cloud) animateCloud(now);
+  if (cloud) sortCloud();
+  // 起飛時會聚在照片上，展開後推到遠方，視差等同真實雙眼看到的距離
+  const k = cloud ? smooth(cloud.form) : 0;
+  camera.focus = 1 / ((1 - k) / SRC_DIST + k / 20);
+  camera.updateMatrixWorld();
+  stereo.eyeSep = settings.sep;
+  stereo.update(camera);
+
+  renderer.resetState();                // 與定位引擎共用同一個 WebGL，先還原狀態
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setScissorTest(true);
+  view.shift = Math.round(settings.shift * eyeW);
+  for (let e = 0; e < 2; e++) {
+    // viewport 可往鼻側內移以配合瞳距；scissor 固定為半邊，兩眼不會互相蓋到
+    renderer.setViewport(e ? eyeW - view.shift : view.shift, 0, eyeW, H);
+    renderer.setScissor(e ? eyeW : 0, 0, eyeW, H);
+    renderer.render(bgScene, bgCam);
+    if (cloud) { renderer.render(scene, e ? stereo.cameraR : stereo.cameraL); }
+  }
+}
+
+/* =====================================================================
+ * 7. HUD：同一份內容在左右眼各畫一次
+ * ===================================================================== */
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let fps = 0;
+
+let hudAt = 0;
+function drawHud(now) {
+  if (app.state === 'DONE' && !app.palmStart && !app.fistStart && now - hudAt < 120) return;   // 看場景時文字很少變，不必每幀重畫
+  hudAt = now;
+  hud.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  hud.clearRect(0, 0, view.W, view.H);
+  for (let e = 0; e < 2; e++) {
+    hud.save();
+    hud.beginPath(); hud.rect(e ? view.eyeW : 0, 0, view.eyeW, view.H); hud.clip();
+    hud.translate(e ? view.eyeW - view.shift : view.shift, 0);
+    drawEyeHud(now);
+    hud.restore();
+  }
+}
+
+/** 從場景生成的位置算起，已水平走了幾公尺 */
+const walked = () => cloud ? Math.hypot(camera.position.x - cloud.stand.x, camera.position.z - cloud.stand.z) : 0;
+
+function drawEyeHud(now) {
+  const W = view.eyeW, H = view.H, u = Math.min(W, H) / 100;
+  const accent = '#35d6b4', warn = '#ffc857';
+
+  // 中央抓取框：只畫四個角
+  if (app.state === 'SEARCH' && video.videoWidth) {
+    const b = centerBox(), [x0, y0] = toEye(b.x0, b.y0), [x1, y1] = toEye(b.x1, b.y1), n = u * 7;
+    if(album) hud.drawImage(album,x0,y0,x1-x0,y1-y0);
+    hud.strokeStyle = app.grabStart ? warn : 'rgba(255,255,255,.8)'; hud.lineWidth = u * 0.7; hud.beginPath();
+    for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      hud.moveTo(x + dx * n, y); hud.lineTo(x, y); hud.lineTo(x, y + dy * n);
+    }
+    hud.stroke();
+  }
+
+  // 手部骨架與食指指尖；粒子展開後不畫，保持沉浸
+  if (['SEARCH', 'FRAMING', 'COUNTDOWN'].includes(app.state)) for (const h of hands.list) {
+    hud.strokeStyle = 'rgba(255,255,255,.45)'; hud.lineWidth = u * 0.5; hud.beginPath();
+    for (const [a, b] of BONES) { hud.moveTo(...toEye(h.lm[a].x, h.lm[a].y)); hud.lineTo(...toEye(h.lm[b].x, h.lm[b].y)); }
+    hud.stroke();
+    hud.fillStyle = h.pinch ? warn : accent;
+    hud.beginPath(); hud.arc(...toEye(h.tip.x, h.tip.y), u * 1.6, 0, 7); hud.fill();
+  }
+
+  // 進度環：捏合抓取 / 張掌收回
+  const ring = (at, p, color) => {
+    let [x, y] = toEye(at.x, at.y);
+    x = clamp(x, u * 12, W - u * 12); y = clamp(y, u * 12, H - u * 12);   // 手在畫面外也看得到
+    hud.lineWidth = u * 1.6; hud.strokeStyle = 'rgba(255,255,255,.25)';
+    hud.beginPath(); hud.arc(x, y, u * 7, 0, 7); hud.stroke();
+    hud.strokeStyle = color; hud.beginPath(); hud.arc(x, y, u * 7, -Math.PI / 2, -Math.PI / 2 + clamp(p, 0, 1) * Math.PI * 2); hud.stroke();
+  };
+  if (app.state === 'SEARCH' && app.grabStart) ring(app.grabAt, (now - app.grabStart) / CFG.grabMs, warn);
+  if (app.state === 'DONE' && app.fistStart) ring(app.fistAt, (now - app.fistStart) / CFG.fistMs, warn);
+  if (app.veeStart) ring(app.veeAt, (now - app.veeStart) / CFG.veeMs, warn);
+  if (hasCloud() && app.palmStart && now - app.palmStart > 250) ring(app.palmAnchor, (now - app.palmStart) / CFG.palmMs, '#ff8a8a');
+
+  // 選取框
+  if (app.box && (app.state === 'FRAMING' || app.state === 'COUNTDOWN')) {
+    const [x0, y0] = toEye(app.box.x0, app.box.y0), [x1, y1] = toEye(app.box.x1, app.box.y1);
+    const locked = app.state === 'COUNTDOWN';
+    hud.fillStyle = locked ? 'rgba(255,200,87,.12)' : 'rgba(53,214,180,.22)';
+    hud.fillRect(x0, y0, x1 - x0, y1 - y0);
+    hud.strokeStyle = locked ? warn : accent; hud.lineWidth = u * 0.8;
+    hud.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    if (locked) {
+      const n = 3 - Math.floor((now - app.countStart) / CFG.countStepMs);
+      text(String(clamp(n, 1, 3)), clamp((x0 + x1) / 2, W * .2, W * .8), clamp((y0 + y1) / 2, H * .25, H * .75), u * 20, '#fff');
+    } else if (app.dwellAnchor) {       // 靜止進度條
+      hud.fillStyle = warn;
+      hud.fillRect(x0, y1 + u, (x1 - x0) * clamp((now - app.dwellStart) / CFG.dwellMs, 0, 1), u * 1.4);
+    }
+  }
+
+  // 狀態文字放在中央偏上，避開鏡片邊緣看不清楚的區域
+  // 完成 4 秒後淡出，讓畫面只剩粒子場景
+  const shaky = world.on && world.status !== 'NORMAL';
+  const alert = calib.from ? (shaky ? '定位不穩，請看向有花紋的地方' : `目前量到 ${calibDist().toFixed(2)} 公尺`)
+    : now < calib.until ? calib.msg
+    : shaky && app.state === 'SEARCH' && world.ready() ? '定位不穩，請看向有花紋的地方'
+    : app.state !== 'DONE' ? ''
+    : shaky ? '定位不穩，場景可能跟著移動。請放慢，看向有紋理的地方'
+    : walkedOut() ? '已走到場景背後，請往回走'
+    : fill.busy || now < fill.until ? fill.note : '';
+  hud.globalAlpha = app.state === 'DONE' && !alert ? 1 - smooth((now - app.since - 4000) / 800) : 1;
+  if (calib.from) pill('校正中：直走 1 公尺，停下再比 V', W / 2, H * 0.13, u * 4.6, W * .8);
+  else if (!alert || app.state !== 'DONE') pill(statusText(), W / 2, H * 0.13, u * 4.6, W * .8);
+  const sub = alert || (cloud?.held?.lost ? '在光球旁重新抓住，或輕點畫面展開' : '') || app.note || (app.useAI && ['SEARCH', 'FRAMING', 'COMPUTING'].includes(app.state) ? ai.progress : '')
+    || (app.state === 'DONE' ? (world.on ? '走進去看看。握拳可移動場景，張掌收回' : '無法空間定位：右手捏住或原地踏步前進') : '');
+  if (sub) pill(sub, W / 2, H * 0.87, u * 3.6, W * .8);
+  hud.globalAlpha = 1;
+  if (DEBUG) text(`${fps.toFixed(0)} fps｜${world.on ? world.status + ' ' + world.pos.toArray().map(v => v.toFixed(2)).join(',') : '備援'}${cloud ? `｜已走 ${walked().toFixed(2)}m` : ''}｜${ai.way ? AI_WAYS[ai.way].name : '-'}`, W / 2, H * 0.95, u * 2.8, '#9fb3bd');
+}
+
+function text(s, x, y, size, color) {
+  hud.font = `700 ${size}px system-ui, "PingFang TC", "Noto Sans TC", sans-serif`;
+  hud.textAlign = 'center'; hud.textBaseline = 'middle'; hud.fillStyle = color;
+  hud.fillText(s, x, y);
+}
+function pill(s, x, y, size, maxW) {
+  hud.font = `700 ${size}px system-ui, "PingFang TC", "Noto Sans TC", sans-serif`;
+  let w = hud.measureText(s).width;
+  if (w > maxW) { size *= maxW / w; w = maxW; }       // 太長就縮小字級
+  const pw = w + size * 1.4, ph = size * 1.9;
+  hud.fillStyle = 'rgba(8,14,18,.72)';
+  hud.beginPath();
+  hud.roundRect ? hud.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2) : hud.rect(x - pw / 2, y - ph / 2, pw, ph);
+  hud.fill();
+  text(s, x, y, size, '#fff');
+}
+
+/* =====================================================================
+ * 8. 主迴圈
+ * ===================================================================== */
+let lastFrame = 0;
+function loop() { requestAnimationFrame(loop); frame(performance.now()); }   // 備援模式用；定位模式由引擎呼叫 frame
+function frame(t) {
+  fps += (1000 / Math.max(1, t - lastFrame) - fps) * 0.05; lastFrame = t;
+  if (app.state === 'WAIT' && video.videoWidth) setState('SEARCH', app.note);
+  if (app.state !== 'DONE' || fps > 26 || fill.busy) view.slowAt = t;
+  else if ((view.slow || 0) < 2 && t - view.slowAt > 3000) { view.slow = (view.slow || 0) + 1; view.slowAt = t; resize(); }   // 持續低於 26 fps：3D 解析度降一級，最多兩級
+  updatePose(t);                        // 先更新位置，擷取時才會用到最新姿態
+  detectHands(t);
+  if(cloud?.held && t-cloud.held.seen>500) cloud.held.lost=true;
+  if (app.state === 'COUNTDOWN' && t - app.countStart >= CFG.countStepMs * 3) captureAndProject(app.box);
+  renderGL(t);
+  drawHud(t);
+}
+
+/* =====================================================================
+ * 9. 介面
+ * ===================================================================== */
+let booting = false;
+// 相簿圖像只保留一張縮圖畫布。切換來源時中止舊場景，避免較慢的 AI 結果覆蓋新照片。
+let album=null,choosing=false;
+function selectSource(canvas){
+  album=canvas;
+  if(cloud||app.state==='COUNTDOWN'||app.state==='FRAMING'){
+    ++app.jobId;skipAI?.();skipAI=null;app.box=app.lastOpen=app.dwellAnchor=null;backToSearch();
+  }
+  app.grabStart=app.fistStart=app.palmStart=0;
+  app.cooldownUntil=performance.now()+450;
+  const label=album?'相簿 · '+album.width+' × '+album.height:'即時後鏡頭';
+  $('sourceTitle').textContent=$('photoStatus').textContent=label;
+  $('sourceHint').textContent=album?'捏合後使用整張照片。':'也可以直接對準實體照片。';
+  for(const id of ['preview','beforeClear','clearAlbum'])$(id).hidden=!album;
+  if(album)$('preview').src=album.toDataURL('image/jpeg',.78);else $('preview').removeAttribute('src');
+  $('btnCenter').textContent=album?'展開照片':'抓取中央';
+  $('startMsg').textContent='';
+}
+$('beforePick').onclick=$('pickAlbum').onclick=()=>{
+  if(booting&&!$('start').hidden)return;
+  $('albumFile').value='';$('albumFile').click()
+};
+$('beforeClear').onclick=$('clearAlbum').onclick=()=>{if(!choosing)selectSource(null)};
+$('albumFile').onchange=async e=>{
+  const f=e.target.files?.[0];if(!f||choosing)return;
+  choosing=true;
+  const url=URL.createObjectURL(f);
+  for(const k of ['goMock','goAI','btnCenter','pickAlbum','beforePick'])$(k).disabled=true;
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const w=img.naturalWidth,h=img.naturalHeight;
+    if(!w||!h||Math.max(w/h,h/w)>8)throw Error('aspect');
+    const c=document.createElement('canvas'),scale=Math.min(1,CFG.captureMax/Math.max(w,h));
+    c.width=Math.max(2,Math.round(w*scale));c.height=Math.max(2,Math.round(h*scale));
+    c.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,c.width,c.height);
+    selectSource(c);
+    if($('start').hidden)$('bar').hidden=true;
+  }catch(err){$('startMsg').textContent=$('photoStatus').textContent='無法讀取，請選一般比例的 JPG 或 PNG。'}
+  finally{
+    URL.revokeObjectURL(url);choosing=false;
+    for(const k of ['goMock','goAI','btnCenter','pickAlbum','beforePick'])$(k).disabled=false;
+  }
+};
+
+async function boot(useAI) {
+  if (booting) return;
+  booting = true;
+  app.useAI = useAI; updateModeButton();
+  // 兩者都要趁點擊當下呼叫，不可先 await；陀螺儀權限要排在全螢幕之前
+  const motion = enableGyro();
+  enterFullscreen();
+  $('startMsg').textContent = '啟動中，請允許使用相機';
+  try {
+    await motion;                       // 權限視窗一次只跳一個
+    THREE ??= await import(URLS.three).catch(()=>import(CDN+'three@0.180.0/build/three.module.js'));
+    $('startMsg').textContent = '載入空間定位中，請稍候';
+    try { await startWorld(); }
+    catch (e) {
+      if (e?.name === 'NotAllowedError') throw e;
+      console.warn('空間定位無法使用，改用備援模式', e);
+      app.note = '空間定位無法使用，已改用備援模式';
+      if (!renderer) initThree();
+      await startCamera();
+    }
+  } catch (e) {
+    console.error(e);
+    booting = false;
+    $('startMsg').textContent = {
+      NotAllowedError: '相機權限被拒絕。請到瀏覽器的網站設定允許相機，再按一次啟動。',
+      NotFoundError: '找不到相機。',
+      NotReadableError: '相機正被其他 App 使用，請關閉後再試。',
+    }[e?.name] || '啟動失敗：' + (e?.message || e);
+    return;
+  }
+  $('start').hidden = true;
+  document.body.classList.add('running');
+  resize(); keepAwake();
+  if (!world.on) requestAnimationFrame(loop);
+  updateModeControls();
+  await loadHands();                    // 手部先載入，AI 模型隨後在背景下載
+  if (app.useAI) loadAI();
+}
+
+function updateModeButton() { $('btnMode').textContent = app.useAI ? '目前 AI，切到 Mock' : '目前 Mock，切到 AI'; }
+
+$('goAI').onclick = () => boot(true);
+$('goMock').onclick = () => boot(false);
+$('btnReset').onclick = resetScan;
+$('btnFull').onclick = enterFullscreen;
+$('btnCenter').onclick = () => {
+  if (!video.videoWidth || choosing) return;
+  $('bar').hidden=true;
+  if(cloud?.held&&hasCloud()){releaseHeld();return}
+  skipAI?.();skipAI=null;clearCloud();
+  app.grabStart=app.fistStart=app.palmStart=0;
+  captureAndProject(centerBox());
+};
+function updateGyroButton() { $('btnGyro').textContent = gyro.on ? '陀螺儀：開' : '開啟陀螺儀'; }
+updateGyroButton();
+// 校正走動：按一下 → 實際走 1 公尺 → 輕觸螢幕（或再按一下），用量到的距離換算比例。有沒有場景都可以做
+const calib = { from: null, msg: '', until: 0 };
+const calibDist = () => Math.hypot(stab.out.x - calib.from.x, stab.out.z - calib.from.z);
+function calibSay(msg) { calib.msg = msg; calib.until = performance.now() + 5000; }
+function stopCalib(msg) { calib.from = null; $('btnCalib').textContent = '校正走動'; $('bar').hidden = true; if (msg) calibSay(msg); }
+function finishCalib() {
+  const d = calibDist();
+  if (world.status !== 'NORMAL') return stopCalib('定位不穩，校正取消。請看向有花紋的地方再試');
+  if (d < 0.1) return stopCalib('幾乎沒有偵測到移動，校正取消');
+  setGain(stab.gain / d);
+  if (cloud) { cloud.stand.copy(stab.out); placeAnchor(); }       // 校正後把場景放回眼前
+  stopCalib(`校正完成（引擎量到 ${d.toFixed(2)} 公尺，已修正為 1 公尺）`);
+}
+$('btnCalib').onclick = toggleCalib;
+function toggleCalib() {
+  if (!world.on || !stab.p) return calibSay('目前無法空間定位，偵測不到走動，不能校正');
+  if (calib.from) return finishCalib();
+  $('bar').hidden = true;
+  if (world.status !== 'NORMAL') return calibSay('定位不穩，請先看向有花紋的地方再校正');
+  calib.from = stab.out.clone(); $('btnCalib').textContent = '走 1 公尺後按這裡';
+}
+
+const saveSettings = () => { try { localStorage.setItem('vrg3d-v3', JSON.stringify(settings)); } catch {} };
+function setQuality(q) {                                      // 解析度立即生效，粒子數從下一次抓取開始
+  settings.quality = q; view.slow = 0;
+  $('btnLite').textContent = '畫質：' + quality().name;
+  resize(); saveSettings();
+}
+setQuality(settings.quality);
+$('btnLite').onclick = () => { const k = Object.keys(CFG.quality); setQuality(k[(k.indexOf(settings.quality) + 1) % k.length]); };
+function setFill(on) {
+  settings.fill = on; saveSettings();
+  $('btnFill').textContent = 'AI 補側面：' + (on ? '開' : '關');
+  if (!on) { fill.job++; stopFill(); if (cloud?.sides) { cloud.sides = null; buildScene(); } }
+  else if (cloud) generateSides();
+}
+$('btnFill').textContent = 'AI 補側面：' + (settings.fill ? '開' : '關');
+$('btnFill').onclick = () => setFill(!settings.fill);
+// 上次看場景時頁面被系統強制關閉（通常是記憶體不足）：這次自動開啟流暢模式
+const crashed = store.get('vrg3d-live');
+store.set('vrg3d-live', null);
+if (crashed) setQuality('low');
+if (store.get('vrg3d-filling')) { store.set('vrg3d-filling', null); setFill(false); fill.note = 'AI 補側面上次造成頁面中斷，已先關閉'; }
+addEventListener('pagehide', () => { store.set('vrg3d-live', null); store.set('vrg3d-filling', null); });
+glCanvas.addEventListener('webglcontextlost', () => { diag.lost++; });
+
+function updateStepButton() { $('btnStep').textContent = '踏步前進：' + (settings.step ? '開' : '關'); }
+updateStepButton();
+$('btnStep').onclick = () => {
+  settings.step = !settings.step; updateStepButton();
+  try { localStorage.setItem('vrg3d-v3', JSON.stringify(settings)); } catch {}
+};
+$('btnWalk').onclick = () => { if (app.state === 'DONE') walk.left = 1; };
+// 定位漂移時，以目前站的位置重新開始；已展開的場景會先收掉
+$('btnRecenter').onclick = () => {
+  if (!world.on) return;
+  app.jobId++; backToSearch();
+  world.status = ''; world.firstAt = performance.now();
+  stab.p = null; stab.gain = 1; stopCalib();
+  window.XR8.XrController.recenter();
+};
+/** 依模式只顯示用得到的按鈕 */
+function updateModeControls() {
+  $('btnRecenter').hidden = $('btnCalib').hidden = !world.on;
+  for (const id of ['btnWalk', 'btnStep', 'btnGyro']) $(id).hidden = world.on;
+}
+$('btnGyro').onclick = () => {
+  if (gyro.on) { gyro.on = false; gyro.raw = gyro.smooth = gyro.angle = null; removeEventListener('deviceorientation', onOrientation); updateGyroButton(); }
+  else enableGyro();
+};
+$('btnMode').onclick = () => {
+  app.useAI = !app.useAI; updateModeButton();
+  if (app.useAI) { if (!ai.ways.length) ai.ready = null; loadAI(); } else skipAI?.();     // AI 運算途中切到 Mock 會立刻改用亮度
+};
+$('btnClose').onclick = () => { $('bar').hidden = true; };
+glCanvas.addEventListener('click', e => {
+  if (calib.from) return finishCalib();
+  // 粒子出現時點四個角落 = 收回；點其他地方 = 開關工具列
+  const cx = Math.min(e.clientX, innerWidth - e.clientX) / innerWidth, cy = Math.min(e.clientY, innerHeight - e.clientY) / innerHeight;
+  if (hasCloud() && cx < 0.15 && cy < 0.3) { resetScan('點角落'); return; }
+  if(cloud?.held && hasCloud() && $('bar').hidden && cy>.25 && cx>.15){releaseHeld();return}
+  $('btnCenter').textContent=cloud?.held?'放開光球':album?'展開照片':'抓取中央';
+  app.grabStart=app.palmStart=app.fistStart=0;
+  $('bar').hidden = !$('bar').hidden;
+  const log = [`狀況紀錄：${world.on ? '空間定位 ' + world.status : '備援模式（無法偵測走動）'}、${cloud ? `已走 ${walked().toFixed(2)} 公尺` : '尚未展開場景'}、走動比例 ${stab.gain.toFixed(2)}、定位跳動 ${diag.jumps} 次、扣除漂移 ${diag.drift.toFixed(2)} 公尺、握拳抓起 ${diag.grabs} 次、定位不穩 ${diag.limited} 次、收回 ${diag.resets.length} 次${diag.resets.length ? '（' + diag.resets.slice(-3).join('、') + '）' : ''}、${fps.toFixed(0)} fps`];
+  if (crashed) log.push('上次看場景時頁面被系統關閉，已自動改用流暢畫質');
+  if (diag.lost) log.push(`顯示晶片重置 ${diag.lost} 次`);
+  if (fill.error || (fill.note && !fill.busy)) log.push(fill.note + (fill.error ? '：' + fill.error : ''));
+  if (ai.errors.length) log.push('AI 錯誤紀錄：' + ai.errors.join('；') + '（切到 Mock 再切回 AI 可重試）');
+  $('aiLog').hidden = false;
+  $('aiLog').textContent = log.join('。');
+ });
+for (const [id, key] of [['sCurve','curve'],['sPush','push'], ['sRelief', 'relief'], ['sSize', 'size'], ['sDist', 'dist'], ['sSep', 'sep'], ['sShift', 'shift'], ['sPinch', 'pinch']]) {
+  $(id).value = settings[key];
+  const show = () => { $(id).nextElementSibling.value = +settings[key].toFixed(3); };
+  show();
+  $(id).oninput = e => {
+    settings[key] = +e.target.value;
+    show();
+    if (key === 'dist' && cloud) placeAnchor();
+    if ((key === 'size' || key === 'relief') && cloud?.depth) buildScene();
+    try { localStorage.setItem('vrg3d-v3', JSON.stringify(settings)); } catch {}
+  };
+}
+addEventListener('resize', resize);
+document.addEventListener('fullscreenchange', resize);
+
+if (!isSecureContext) $('startMsg').textContent = '目前不是 HTTPS 連線，瀏覽器會封鎖相機。請改用 https:// 網址（例如 GitHub Pages）。';
+if (DEBUG) window.__vrg = { imu, analyseHand, fill, setFill, setQuality, walkedOut, releaseHeld, setGain, calib, feedPose, stab, diag, isMoving, app, walk, step, world, get camera() { return camera; }, hands, ai, settings, view, CFG, gyro, get cloud() { return cloud; } };
+</script>
+</body>
+</html>
